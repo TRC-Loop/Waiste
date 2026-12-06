@@ -5,8 +5,10 @@ local BASE = "https://raw.githubusercontent.com/TRC-Loop/Waiste/main/cc/"
 
 if not http then error("http is disabled in the CC config", 0) end
 
-local function get(path)
-  local res, err = http.get(BASE .. path .. "?t=" .. os.epoch("utc"), nil, true)
+local function get(path, commit)
+  -- files come from the commit the manifest was built from: they always match its hashes
+  local url = commit and BASE:gsub("/main/cc/$", "/" .. commit .. "/cc/") .. path or BASE .. path .. "?t=" .. os.epoch("utc")
+  local res, err = http.get(url, nil, true)
   if not res then error(path .. ": " .. tostring(err), 0) end
   local body = res.readAll()
   res.close()
@@ -40,8 +42,8 @@ end
 
 local state = { files = {} }
 for _, path in ipairs(manifest.core) do
-  local body = get(path)
-  if hashOf(body) ~= manifest.files[path] then error(path .. ": github sent an old copy, try again in a few minutes", 0) end
+  local body = get(path, manifest.commit)
+  if hashOf(body) ~= manifest.files[path] then error(path .. ": github sent an old copy, try again in a minute", 0) end
   save("/" .. path, body)
   state.files[path] = manifest.files[path]
   print("  " .. path)

@@ -28,14 +28,31 @@ function M.baseUrl()
   return ("https://raw.githubusercontent.com/%s/%s/cc/"):format(config.get("waiste.repo"), config.get("waiste.ref"))
 end
 
--- the query string asks github's cache for a fresh copy, the hash check catches it when it does not
-local function fetch(path)
+local function get(url)
   if not http then return nil, "http is disabled in the CC config" end
-  local res, err = http.get(M.baseUrl() .. path .. "?t=" .. os.epoch("utc"), nil, true)
+  local res, err = http.get(url, nil, true)
   if not res then return nil, err end
   local body = res.readAll()
   res.close()
   return body
+end
+
+-- the manifest comes from the branch. the query string asks github's cache for a fresh copy
+local function fetch(path)
+  return get(M.baseUrl() .. path .. "?t=" .. os.epoch("utc"))
+end
+
+-- every other file comes from the commit the manifest was built from. those never change, so
+-- the files always match the manifest, even right after a push while github's cache is old
+function M.fileUrl(manifest, path)
+  if manifest and manifest.commit then
+    return ("https://raw.githubusercontent.com/%s/%s/cc/%s"):format(config.get("waiste.repo"), manifest.commit, path)
+  end
+  return M.baseUrl() .. path .. "?t=" .. os.epoch("utc")
+end
+
+function M.fetchFile(manifest, path)
+  return get(M.fileUrl(manifest, path))
 end
 
 local function parseManifest(text)
@@ -93,7 +110,7 @@ local function download(manifest, wanted, state, staged)
     local want = manifest.files[path]
     if not want then error("manifest has no hash for " .. path, 0) end
     if state.files[path] ~= want or not fs.exists("/" .. path) then
-      local body, err = fetch(path)
+      local body, err = M.fetchFile(manifest, path)
       if not body then error(path .. ": " .. tostring(err), 0) end
       if hash.of(body) ~= want then error(path .. ": github sent an old copy, retrying later", 0) end
       writeFile("/" .. path .. ".new", body)

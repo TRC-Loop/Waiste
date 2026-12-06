@@ -2,22 +2,22 @@
  {
   "name": "cpg-logo",
   "file": "cpg-logo.wimg",
-  "width": 328,
-  "height": 123,
-  "hash": "2306e4ad-40594"
+  "width": 656,
+  "height": 251,
+  "hash": "7eb1cf04-10066"
  },
  {
   "name": "proton-logo",
   "file": "proton-logo.wimg",
-  "width": 328,
-  "height": 123,
-  "hash": "25df659b-40594"
+  "width": 656,
+  "height": 251,
+  "hash": "6176ad09-6806"
  },
  {
   "name": "waiste-logo",
   "file": "waiste-logo.wimg",
-  "width": 328,
-  "height": 123,
-  "hash": "022cdf15-40594"
+  "width": 656,
+  "height": 251,
+  "hash": "320353b2-6830"
  }
 ]

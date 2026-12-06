@@ -1,3 +1,4 @@
+import json
 """End to end tests for the waiste CC programs, run with: python3 -m pytest tools/test"""
 import shutil
 import sys
@@ -126,6 +127,33 @@ def test_install_picks_role_and_starts(world):
     assert "waiste/roles/dbserver.lua" in files
     assert "waiste/roles/display.lua" not in files
     assert (srv.root / "startup.lua").exists()
+
+
+def test_files_come_from_the_manifest_commit(world, github, tmp_path):
+    """Right after a push the branch has new code but the old manifest. Files are taken from the
+    manifest's commit, so the install still works instead of failing with 'old copy'."""
+    commit = "ab" * 20
+    snapshot = tmp_path / "snapshot"
+    shutil.copytree(github, snapshot)
+    world.commits[commit] = snapshot
+    manifest = json.loads((github / "manifest.json").read_text())
+    manifest["commit"] = commit
+    text = json.dumps(manifest)
+    (github / "manifest.json").write_text(text)
+    (snapshot / "manifest.json").write_text(text)
+    boot = github / "waiste" / "boot.lua"
+    boot.write_text(boot.read_text() + "\n-- pushed, manifest not rebuilt yet\n")
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    install(world, srv, "dbsrv")
+    assert "waistedb v2 online" in srv.screen(), srv.screen()
+    assert any(f"/{commit}/cc/waiste/boot.lua" in url for url in world.http_log)
+    assert "pushed" not in (srv.root / "waiste" / "boot.lua").read_text()
+
+
+def test_manifest_commit_option():
+    text = manifest_tool.build("0123456789abcdef0123456789abcdef01234567")
+    assert json.loads(text)["commit"] == "0123456789abcdef0123456789abcdef01234567"
 
 
 def test_old_startup_is_kept(world):

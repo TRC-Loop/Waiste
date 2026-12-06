@@ -233,6 +233,7 @@ class World:
         self.next_timer = 1
         self.computers = {}
         self.github_root = Path(github_root or REPO / "cc")
+        self.commits = {}   # commit id -> folder with cc/ as it was in that commit
         self.http_log = []
         self.urls = {}   # other links: url -> body
 
@@ -296,7 +297,8 @@ class World:
         parts = rest.split("/", 3)   # owner, repo, ref, path
         if len(parts) < 4 or not parts[3].startswith("cc/"):
             return None, "Not Found"
-        f = self.github_root / parts[3][3:]
+        root = self.commits.get(parts[2], self.github_root)   # a commit id, else the branch
+        f = root / parts[3][3:]
         if not f.is_file():
             return None, "Not Found"
         return f.read_bytes().decode("latin-1"), None

@@ -2,30 +2,37 @@
 """Converts pictures in images/ to monitor pictures in cc/images/ for the picture frame (code IMAGE).
 
 A CC monitor shows 16 colours (any 16, set per monitor) and draws with 2x3 pixel blocks where each
-block holds 2 of them. Pictures with up to 16 colours (logos, pixel art) keep their exact colours,
-others get their own 16 colour palette and dithering. Then every block is reduced to its 2 most
-common colours. The size is the pixel size of an 8x6 monitor at text scale
-0.5 (328x243); the computer scales it for other monitors.
+block holds 2 of them. This builds a master at twice the largest monitor (656x486, an 8x6 monitor at
+text scale 0.5 is 328x243); the computer scales it once to its monitor's exact size.
+
+- pictures with up to 16 colours (logos, pixel art) keep their exact colours. They are scaled by
+  coverage: each pixel gets the colour covering most of it, with the background counting half, so
+  thin lines and text are kept instead of turning into grey halos
+- other pictures get their own 16 colour palette and dithering
 
   python3 tools/images.py
 
-Output: cc/images/<name>.wimg and cc/images/index.json. Format of a .wimg file (text):
-  WIMG 1
+Output: cc/images/<name>.wimg and cc/images/index.json. A .wimg file is text:
+  WIMG 2
   <width> <height>
   <16 palette colours as rrggbb, space separated>
-  <height lines of width hex digits, one palette index per pixel>
+  <exact: 1 or 0> <background palette index, hex>
+  <height lines, run length encoded: a letter g..v is palette index 0..15, an optional number after
+   it repeats it, e.g. "g12h3i" is 12 x 0, 3 x 1, 1 x 2>
 """
 import json
 import re
 import sys
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "images"
 OUT = ROOT / "cc" / "images"
-MAX_W, MAX_H = 328, 243
+MAX_W, MAX_H = 656, 486
+BACKGROUND_WEIGHT = 0.5
 BACKGROUND = (0x0D, 0x11, 0x17)
 EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 
@@ -38,69 +45,78 @@ def slug(path: Path) -> str:
     return name or "picture"
 
 
-def load(path: Path):
-    """The picture on the brand background, scaled to fit, plus its colours if it has 16 or fewer."""
+def fit(w, h):
+    scale = min(MAX_W / w, MAX_H / h)
+    return max(1, round(w * scale)), max(1, round(h * scale))
+
+
+def flatten(path: Path) -> Image.Image:
     img = Image.open(path)
     img.seek(0)
     img = img.convert("RGBA")
     flat = Image.new("RGBA", img.size, BACKGROUND + (255,))
     flat.alpha_composite(img)
-    img = flat.convert("RGB")
-    few = img.getcolors(16)   # None when the picture has more than 16 colours
-    scale = min(MAX_W / img.width, MAX_H / img.height)
-    size = (max(2, round(img.width * scale)), max(3, round(img.height * scale)))
-    size = (size[0] - size[0] % 2, size[1] - size[1] % 3)   # whole 2x3 blocks
-    return img.resize(size, Image.LANCZOS), [c for _, c in few] if few else None
+    return flat.convert("RGB")
 
 
-def quantize(img: Image.Image, exact):
-    """Logos and pixel art keep their exact colours without dithering, photos get a palette and dithering."""
-    if exact:
-        colours = list(exact) + [exact[0]] * (16 - len(exact))
-        dither = Image.Dither.NONE
-    else:
-        palette_img = img.quantize(colors=16, method=Image.Quantize.MEDIANCUT, kmeans=3, dither=Image.Dither.NONE)
-        flat = palette_img.getpalette()[: 16 * 3]
-        flat += [0] * (48 - len(flat))
-        colours = [tuple(flat[i * 3: i * 3 + 3]) for i in range(16)]
-        dither = Image.Dither.FLOYDSTEINBERG
+def exact_master(img: Image.Image, colours):
+    """Coverage scaling for pictures with few colours: no new in-between colours, thin lines stay."""
+    size = fit(*img.size)
+    rgb = np.asarray(img).reshape(-1, 3)
+    keys = (rgb[:, 0].astype(np.int64) << 16) | (rgb[:, 1].astype(np.int64) << 8) | rgb[:, 2]
+    keys = keys.reshape(img.height, img.width)
+    counts = [int((keys == ((r << 16) | (g << 8) | b)).sum()) for r, g, b in colours]
+    background = int(np.argmax(counts))
+    cover = []
+    for i, (r, g, b) in enumerate(colours):
+        mask = Image.fromarray(((keys == ((r << 16) | (g << 8) | b)) * 255).astype(np.uint8), "L")
+        weight = BACKGROUND_WEIGHT if i == background else 1.0
+        cover.append(np.asarray(mask.resize(size, Image.BOX), dtype=np.float32) * weight)
+    pixels = np.argmax(np.stack(cover), axis=0)
+    return pixels, background
+
+
+def photo_master(img: Image.Image):
+    """16 colour palette made for this picture, then dithered."""
+    img = img.resize(fit(*img.size), Image.LANCZOS)
+    quant = img.quantize(colors=16, method=Image.Quantize.MEDIANCUT, kmeans=3, dither=Image.Dither.NONE)
+    flat = quant.getpalette()[: 16 * 3]
+    flat += [0] * (48 - len(flat))
+    colours = [tuple(flat[i * 3: i * 3 + 3]) for i in range(16)]
     pal = Image.new("P", (1, 1))
-    flat = [v for c in colours for v in c]
-    # the unused palette slots get copies of the 16, so only those can be picked
-    pal.putpalette((flat * 16)[:768])
-    return img.quantize(palette=pal, dither=dither), colours
+    pal.putpalette((flat * 16)[:768])   # unused slots repeat the 16, so only those can be picked
+    dithered = img.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG)
+    pixels = np.asarray(dithered, dtype=np.int64).reshape(dithered.height, dithered.width) % 16
+    bg = min(range(16), key=lambda i: sum((a - b) ** 2 for a, b in zip(colours[i], BACKGROUND)))
+    return pixels, colours, bg
 
 
-def fix_blocks(pixels, w, h, colours):
-    """Each 2x3 block may hold 2 colours: keep its 2 most common, map the rest to the nearer one."""
-    def dist(a, b):
-        ca, cb = colours[a], colours[b]
-        return sum((x - y) ** 2 for x, y in zip(ca, cb))
-
-    for by in range(0, h, 3):
-        for bx in range(0, w, 2):
-            idx = [(bx + dx) + (by + dy) * w for dy in range(3) for dx in range(2)]
-            counts = {}
-            for i in idx:
-                counts[pixels[i]] = counts.get(pixels[i], 0) + 1
-            if len(counts) <= 2:
-                continue
-            a, b = sorted(counts, key=lambda c: -counts[c])[:2]
-            for i in idx:
-                p = pixels[i]
-                if p != a and p != b:
-                    pixels[i] = a if dist(p, a) <= dist(p, b) else b
+def rle(row) -> str:
+    out, i, n = [], 0, len(row)
+    while i < n:
+        j = i
+        while j < n and row[j] == row[i]:
+            j += 1
+        run = j - i
+        out.append("ghijklmnopqrstuv"[row[i]] + (str(run) if run > 1 else ""))
+        i = j
+    return "".join(out)
 
 
 def convert(path: Path) -> str:
-    img, exact = load(path)
-    dithered, colours = quantize(img, exact)
-    w, h = dithered.size
-    pixels = [p % 16 for p in dithered.tobytes()]
-    fix_blocks(pixels, w, h, colours)
-    lines = ["WIMG 1", f"{w} {h}", " ".join(f"{r:02x}{g:02x}{b:02x}" for r, g, b in colours)]
-    for y in range(h):
-        lines.append("".join("0123456789abcdef"[p] for p in pixels[y * w:(y + 1) * w]))
+    img = flatten(path)
+    few = img.getcolors(16)   # None when the picture has more than 16 colours
+    if few:
+        colours = [c for _, c in few]
+        pixels, bg = exact_master(img, colours)
+        colours += [colours[bg]] * (16 - len(colours))
+        exact = 1
+    else:
+        pixels, colours, bg = photo_master(img)
+        exact = 0
+    h, w = pixels.shape
+    lines = ["WIMG 2", f"{w} {h}", " ".join(f"{r:02x}{g:02x}{b:02x}" for r, g, b in colours), f"{exact} {bg:x}"]
+    lines += [rle(pixels[y].tolist()) for y in range(h)]
     return "\n".join(lines) + "\n"
 
 

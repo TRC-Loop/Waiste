@@ -14,13 +14,12 @@ if waiste then waiste.info.monitor = monitorName end
 
 -- pictures
 
+-- pictures come from the commit in the manifest, like the program files
+local manifest
+
 local function fetch(path)
-  if not http then return nil, "http is disabled in the CC config" end
-  local res, err = http.get(update.baseUrl() .. path .. "?t=" .. os.epoch("utc"), nil, true)
-  if not res then return nil, err end
-  local body = res.readAll()
-  res.close()
-  return body
+  manifest = update.fetchManifest() or manifest or update.localManifest()
+  return update.fetchFile(manifest, path)
 end
 
 local function loadIndex()
@@ -33,27 +32,48 @@ end
 
 -- always downloaded fresh, nothing is stored on the computer
 local function loadPicture(entry)
-  local body, err = fetch("images/" .. entry.file)
+  local body, err = update.fetchFile(manifest, "images/" .. entry.file)
   if not body then return nil, err end
   if hash.of(body) ~= entry.hash then return nil, "github sent an old copy, try again in a few minutes" end
   return body
 end
 
+-- WIMG 2: run length encoded rows, letters g..v are palette indexes 0..15 (see tools/images.py)
+local LETTERS = "ghijklmnopqrstuv"
+local HEX = "0123456789abcdef"
+local LETTER_HEX = {}
+for i = 1, 16 do LETTER_HEX[LETTERS:sub(i, i)] = HEX:sub(i, i) end
+
+local function decodeRow(line)
+  local parts = {}
+  for letter, count in line:gmatch("([g-v])(%d*)") do
+    parts[#parts + 1] = LETTER_HEX[letter]:rep(tonumber(count) or 1)
+  end
+  return table.concat(parts)
+end
+
 local function parse(text)
   local lines = {}
   for line in text:gmatch("[^\n]+") do lines[#lines + 1] = line end
-  if lines[1] ~= "WIMG 1" then return nil, "not a picture file" end
-  local w, h = lines[2]:match("^(%d+) (%d+)$")
+  if lines[1] ~= "WIMG 2" then return nil, "not a picture file (or an old one, update waiste)" end
+  local w, h = (lines[2] or ""):match("^(%d+) (%d+)$")
   w, h = tonumber(w), tonumber(h)
   local palette = {}
-  for hex in lines[3]:gmatch("%x%x%x%x%x%x") do palette[#palette + 1] = tonumber(hex, 16) end
-  if not w or #palette ~= 16 or #lines < h + 3 then return nil, "picture file is broken" end
+  for hex in (lines[3] or ""):gmatch("%x%x%x%x%x%x") do palette[#palette + 1] = tonumber(hex, 16) end
+  local exact, bg = (lines[4] or ""):match("^([01]) (%x)$")
+  if not w or #palette ~= 16 or not exact or #lines < h + 4 then return nil, "picture file is broken" end
   local rows = {}
-  for y = 1, h do rows[y] = lines[y + 3] end
-  return { w = w, h = h, palette = palette, rows = rows }
+  for y = 1, h do
+    rows[y] = decodeRow(lines[y + 4])
+    if #rows[y] ~= w then return nil, "picture file is broken (row " .. y .. ")" end
+    if y % 50 == 0 then sleep(0) end
+  end
+  return { w = w, h = h, palette = palette, rows = rows, exact = exact == "1", background = bg }
 end
 
 -- drawing
+
+local BACKGROUND_WEIGHT = 0.5   -- same as tools/images.py: thin lines win over the background
 
 local function distance(a, b)
   local dr = math.floor(a / 65536) - math.floor(b / 65536)
@@ -62,9 +82,7 @@ local function distance(a, b)
   return dr * dr + dg * dg + db * db
 end
 
-local HEX = "0123456789abcdef"
-
--- each 2x3 block can only show 2 colours: keep the 2 most common, map the rest to the nearer
+-- each 2x3 block can only show 2 colours: keep the 2 that cover most, map the rest to the nearer
 local function fixBlocks(c, pic)
   local near = {}
   for i = 1, 16 do
@@ -80,7 +98,7 @@ local function fixBlocks(c, pic)
       for k = 1, 6 do
         local p = px[idx[k]]
         if not counts[p] then counts[p] = 0 order[#order + 1] = p end
-        counts[p] = counts[p] + 1
+        counts[p] = counts[p] + (p == pic.background and BACKGROUND_WEIGHT or 1)
       end
       if #order > 2 then
         table.sort(order, function(a, b) return counts[a] > counts[b] end)
@@ -106,40 +124,54 @@ local function nearestColour(pic, r, g, b)
   return HEX:sub(best, best)
 end
 
--- scales the picture to fit the screen and keeps the aspect ratio. shrinking averages the
--- covered pixels instead of skipping them, so thin lines and text survive as well as they can
+-- scales the master once, straight to the screen's pixel size, keeping the aspect ratio.
+-- logos: each pixel gets the colour covering most of it (the background counts half),
+-- so no blurry in-between colours. photos: the covered pixels are averaged.
 local function draw(target, pic)
   for i = 1, 16 do target.setPaletteColour(2 ^ (i - 1), pic.palette[i]) end
   local w, h = target.getSize()
   local c = pixel.canvas(w * 2, h * 3)
-  local background, best = "0", math.huge
-  for i = 1, 16 do
-    local v = distance(pic.palette[i], 0x0D1117)
-    if v < best then background, best = HEX:sub(i, i), v end
-  end
-  pixel.clear(c, background)
+  pixel.clear(c, pic.background)
   local scale = math.min(c.w / pic.w, c.h / pic.h)
-  local dw, dh = math.floor(pic.w * scale), math.floor(pic.h * scale)
+  local dw, dh = math.max(1, math.floor(pic.w * scale)), math.max(1, math.floor(pic.h * scale))
   local ox, oy = math.floor((c.w - dw) / 2), math.floor((c.h - dh) / 2)
-  local rgb = {}
+  local rgb, weight = {}, {}
   for i = 1, 16 do
-    local v = pic.palette[i]
-    rgb[HEX:sub(i, i)] = { math.floor(v / 65536), math.floor(v / 256) % 256, v % 256 }
+    local v, k = pic.palette[i], HEX:sub(i, i)
+    rgb[k] = { math.floor(v / 65536), math.floor(v / 256) % 256, v % 256 }
+    weight[k] = k == pic.background and BACKGROUND_WEIGHT or 1
+  end
+  -- source column range of every target column
+  local xs = {}
+  for x = 0, dw - 1 do
+    local x0 = math.floor(x * pic.w / dw)
+    xs[x] = { x0 + 1, math.max(x0 + 1, math.floor((x + 1) * pic.w / dw)) }
   end
   for y = 0, dh - 1 do
-    local y0 = math.floor(y / scale)
-    local y1 = math.max(y0 + 1, math.min(pic.h, math.floor((y + 1) / scale)))
+    local y0 = math.floor(y * pic.h / dh)
+    local y1 = math.max(y0 + 1, math.floor((y + 1) * pic.h / dh))
     local line = (oy + y) * c.w + ox + 1
     for x = 0, dw - 1 do
-      local x0 = math.floor(x / scale)
-      local x1 = math.max(x0 + 1, math.min(pic.w, math.floor((x + 1) / scale)))
-      if scale >= 1 or (x1 - x0 == 1 and y1 - y0 == 1) then
-        c.px[line + x] = pic.rows[y0 + 1]:sub(x0 + 1, x0 + 1)
+      local x0, x1 = xs[x][1], xs[x][2]
+      if x0 == x1 and y1 - y0 == 1 then
+        c.px[line + x] = pic.rows[y0 + 1]:sub(x0, x0)
+      elseif pic.exact then
+        local votes, best, bestV = {}, pic.background, -1
+        for sy = y0 + 1, y1 do
+          local row = pic.rows[sy]
+          for sx = x0, x1 do
+            local k = row:sub(sx, sx)
+            local v = (votes[k] or 0) + weight[k]
+            votes[k] = v
+            if v > bestV then best, bestV = k, v end
+          end
+        end
+        c.px[line + x] = best
       else
         local r, g, b, n = 0, 0, 0, 0
         for sy = y0 + 1, y1 do
           local row = pic.rows[sy]
-          for sx = x0 + 1, x1 do
+          for sx = x0, x1 do
             local col = rgb[row:sub(sx, sx)]
             r, g, b, n = r + col[1], g + col[2], b + col[3], n + 1
           end

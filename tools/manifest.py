@@ -6,6 +6,10 @@ CI runs this after the tests pass, so only tested code reaches the computers.
 
   python3 tools/manifest.py           write cc/manifest.json
   python3 tools/manifest.py --check   fail if cc/manifest.json is out of date
+  python3 tools/manifest.py --commit SHA
+      CI: the computers download the files from this commit instead of the branch. A commit's
+      files never change, so a computer can't get new files next to an old manifest (or the
+      other way round) while GitHub's cache catches up after a push
 """
 import json
 import re
@@ -24,7 +28,7 @@ def content_hash(data: bytes) -> str:
     return f"{h:08x}-{len(data)}"
 
 
-def build() -> str:
+def build(commit: str | None = None) -> str:
     roles = json.loads((CC / "roles.json").read_text())
     paths = list(roles["core"])
     for code, role in roles["roles"].items():
@@ -50,14 +54,21 @@ def build() -> str:
 
     version = content_hash("\n".join(f"{p}={h}" for p, h in files.items()).encode()).split("-")[0]
     manifest = {"version": version, "core": roles["core"], "roles": roles["roles"], "files": files}
+    if commit:
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            sys.exit(f"--commit needs a full commit id, got {commit!r}")
+        manifest["commit"] = commit
     return json.dumps(manifest, indent=1, sort_keys=True) + "\n"
 
 
 def main() -> None:
     out = CC / "manifest.json"
-    text = build()
+    commit = sys.argv[sys.argv.index("--commit") + 1] if "--commit" in sys.argv else None
+    text = build(commit)
     if "--check" in sys.argv:
-        if not out.exists() or out.read_text() != text:
+        current = json.loads(out.read_text()) if out.exists() else {}
+        current.pop("commit", None)
+        if current != json.loads(text):
             sys.exit("cc/manifest.json is out of date, run python3 tools/manifest.py")
         print("manifest up to date")
         return

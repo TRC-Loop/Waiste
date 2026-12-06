@@ -70,11 +70,9 @@ local screens = {}
 -- pictures on a frame
 
 local function fetchPictures()
-  if not http then return nil, "http is disabled" end
-  local res, err = http.get(update.baseUrl() .. "images/index.json?t=" .. os.epoch("utc"))
-  if not res then return nil, err end
-  local index = textutils.unserializeJSON(res.readAll())
-  res.close()
+  local body, err = update.fetchFile(update.fetchManifest() or update.localManifest(), "images/index.json")
+  if not body then return nil, err end
+  local index = textutils.unserializeJSON(body)
   if type(index) ~= "table" then return nil, "picture list is broken" end
   return index
 end

@@ -28,30 +28,43 @@ jobs:
           python-version: "3.12"
 
       - name: install test tools
-        run: pip install lupa pytest pillow
+        run: pip install lupa pytest pillow numpy
 
       - name: test
         run: python -m pytest tools/test -q
 
-      - name: convert pictures
-        run: python tools/images.py
+      - name: check pictures and manifest build
+        run: |
+          python tools/images.py
+          python tools/manifest.py
 
-      - name: build manifest
-        run: python tools/manifest.py
-
-      - name: publish manifest
+      # 1. commit the converted pictures (if they changed), 2. build the manifest pointing at that
+      # commit, 3. commit the manifest. computers download every file from the commit in the
+      # manifest, so files and hashes always match, even while github's cache still has old copies.
+      # if main moved during the run: a code change gets its own run, anything else is rebased onto
+      - name: publish
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
-          git add cc/manifest.json cc/images
-          if git diff --cached --quiet; then
-            echo "nothing to publish"
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "deploy: update manifest and pictures"
-          for i in 1 2 3; do
-            git pull --rebase origin main && git push origin HEAD:main && exit 0
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main
+            if ! git diff --quiet "$GITHUB_SHA" origin/main -- cc images tools ':!cc/manifest.json' ':!cc/images'; then
+              echo "main has newer code, its own run publishes it"
+              exit 0
+            fi
+            git checkout -q -B publish origin/main
+            python tools/images.py
+            git add -A cc/images
+            git diff --cached --quiet || git commit -q -m "deploy: convert pictures"
+            python tools/manifest.py --commit "$(git rev-parse HEAD)"
+            git add cc/manifest.json
+            if git diff --cached --quiet; then
+              echo "nothing to publish"
+              exit 0
+            fi
+            git commit -q -m "deploy: update manifest"
+            git push origin publish:main && exit 0
             sleep 5
           done
           exit 1

@@ -38,7 +38,7 @@ Requirements: http must be enabled in the CC config (it is by default), and this
 
 - Every computer checks for updates every 5 minutes and on every boot. A server-type program installs the update and reboots. The apps (`DBAPP`, `COMPS`) say "update ready" and install it when you quit.
 - `waiste update all` on any computer with a modem tells every computer to check now.
-- GitHub caches raw files for up to 5 minutes. Every download is checked against the manifest hash, and an old copy is never installed. That computer just tries again at the next check.
+- Files are downloaded from the exact commit the manifest was built from (CI writes it into the manifest), so a push never leaves a computer with new files next to an old manifest. GitHub caches the manifest itself for up to 5 minutes, so an update can take that long to show up. Every download is still checked against the manifest hash.
 
 Command line (press ctrl+t to get to the shell):
 
