@@ -28,7 +28,8 @@ local CONFIG = {
   lineBottom = "\143",
 }
 
-local monitor = net.monitor("waiste.status.monitor")
+local monitor, monitorName = require("monitor").get("waiste.status.monitor", "the status board")
+if waiste then waiste.info.monitor = monitorName end
 local ink = {}
 local services = {}
 local events = {}
@@ -316,9 +317,12 @@ end
 
 local function drawChart(x, y, w, h)
   local now = load[#load]
-  local max = 1
+  local max = 0
   for _, v in ipairs(load) do if v > max then max = v end end
-  sectionTitle(x, y, w, "DB REQUESTS / MIN", now and ("now %d  max %d"):format(now, max) or "no db server")
+  local right = "no data yet, one bar per minute"
+  if now then right = ("now %d  max %d"):format(now, max) end
+  sectionTitle(x, y, w, "DB REQUESTS / MIN", right)
+  max = math.max(max, 1)
   local rows = h - 1
   if rows < 1 then return end
   local c = pixel.canvas(w * 2, rows * 3)
@@ -369,7 +373,7 @@ end
 local function render()
   frameReset()
   local scale = W >= 120 and 2 or 1
-  local headerRows = scale == 2 and 5 or 3
+  local headerRows = scale == 2 and 6 or 4
   drawHeader(headerRows, scale)
   local list = sortedServices()
   local top = headerRows + 3

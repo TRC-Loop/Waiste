@@ -3,6 +3,7 @@
 --   waiste update [all]    check for updates now, "all" asks every computer
 --   waiste reboot all      reboot every computer
 --   waiste code            pick a different code (reboots)
+--   waiste monitor         pick a different monitor (reboots)
 --   waiste uninstall       remove waiste from this computer
 package.path = "/waiste/lib/?.lua;" .. package.path
 local config = require("config")
@@ -39,6 +40,13 @@ elseif cmd == "reboot" and scope == "all" then
 elseif cmd == "code" then
   config.set("waiste.role", nil)
   os.reboot()
+elseif cmd == "monitor" then
+  local manifest = update.localManifest()
+  local code = config.get("waiste.role")
+  local role = manifest and code and manifest.roles[code]
+  if not role or not role.monitor then error("this program does not use a monitor", 0) end
+  config.set(role.monitor, nil)
+  os.reboot()
 elseif cmd == "uninstall" then
   write("remove waiste from this computer? data in /data stays. (y/n) ")
   if read() ~= "y" then return end
@@ -48,5 +56,5 @@ elseif cmd == "uninstall" then
   settings.save()
   print("removed")
 else
-  print("usage: waiste [update [all] | reboot all | code | uninstall]")
+  print("usage: waiste [update [all] | reboot all | code | monitor | uninstall]")
 end

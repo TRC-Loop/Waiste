@@ -19,28 +19,46 @@
       "name": "dbapp",
       "title": "WaisteDB app",
       "main": "waiste/roles/dbapp.lua",
-      "files": ["waiste/lib/ui.lua", "waiste/lib/waistedb.lua"],
+      "files": [
+        "waiste/lib/ui.lua",
+        "waiste/lib/waistedb.lua"
+      ],
       "interactive": true
     },
     "COMPS": {
       "name": "companies",
       "title": "Companies",
       "main": "waiste/roles/dbapp.lua",
-      "files": ["waiste/lib/ui.lua", "waiste/lib/waistedb.lua"],
-      "args": ["waiste", "companies", "name!,owner,industry,location,contact,notes"],
+      "files": [
+        "waiste/lib/ui.lua",
+        "waiste/lib/waistedb.lua"
+      ],
+      "args": [
+        "waiste",
+        "companies",
+        "name!,owner,industry,location,contact,notes"
+      ],
       "interactive": true
     },
     "DSPLY": {
       "name": "display",
       "title": "Slideshow",
       "main": "waiste/roles/display.lua",
-      "files": ["waiste/lib/pixel.lua"]
+      "files": [
+        "waiste/lib/pixel.lua",
+        "waiste/lib/monitor.lua"
+      ],
+      "monitor": "waiste.display.monitor"
     },
     "STATS": {
       "name": "status",
       "title": "Status board",
       "main": "waiste/roles/status.lua",
-      "files": ["waiste/lib/pixel.lua"]
+      "files": [
+        "waiste/lib/pixel.lua",
+        "waiste/lib/monitor.lua"
+      ],
+      "monitor": "waiste.status.monitor"
     },
     "SIREN": {
       "name": "siren",

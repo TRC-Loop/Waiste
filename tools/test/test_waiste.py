@@ -521,22 +521,45 @@ def render_png(comp, path):
     render_monitor(cells, palette, path)
 
 
-def test_monitor_by_name_and_clear_error(world):
+def test_monitor_picker(world):
+    disp = world.computer(6)
+    disp.attach("top", "modem")
+    disp.attach("monitor_0", "monitor", (164, 81))
+    install(world, disp, "DSPLY")              # one monitor: taken without asking
+    world.run(3)
+    assert disp.on and "waiste.display.monitor" in (disp.root / ".settings").read_text()
+
     board = world.computer(7)
     board.attach("top", "modem")
     install(world, board, "STATS")
     world.run(1)
     assert "no monitor found, this computer sees: top" in board.screen(), board.screen()
-    # two monitors on a wired network, the board must use the named one
+
     board.attach("monitor_0", "monitor", (60, 20))
     board.attach("monitor_1", "monitor", (164, 81))
-    board.lua.execute('settings.set("waiste.status.monitor", "monitor_1") settings.save()')
     board.boot()
+    world.run(4)
+    screen = board.screen()
+    assert "Which monitor" in screen, screen
+    assert "monitor_0  used by display-6 (#6 DSPLY)" in screen, screen
+    assert "monitor_1  free" in screen
+    big_name = "".join(row[0] for row in board.monitor_cells("monitor_1")[0])
+    assert any(ord(ch) > 128 for ch in big_name)   # free monitor shows its name
+    board.type("1\n")
+    world.run(1)
+    assert "use it anyway" in board.screen()
+    board.type("n\n")
+    world.run(1)
+    board.type("2\n")
     world.run(5)
     text = "\n".join(row[0] for row in board.monitor_cells("monitor_1")[0])
-    assert "SERVICES" in text
-    assert "SERVICES" not in "\n".join(row[0] for row in board.monitor_cells("monitor_0")[0])
+    assert "SERVICES" in text, board.screen()
+
+    # saved: no question after a reboot, and a missing monitor gives a clear error
+    board.boot()
+    world.run(4)
+    assert "Which monitor" not in board.screen()
     board.lua.execute('settings.set("waiste.status.monitor", "monitor_9") settings.save()')
     board.boot()
     world.run(2)
-    assert "monitor monitor_9 not found" in board.screen()
+    assert "monitor monitor_9 is gone" in board.screen()

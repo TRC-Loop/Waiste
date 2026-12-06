@@ -99,9 +99,14 @@ end
 local function controlLoop()
   if not rednet.isOpen() then os.pullEvent("waiste_never") end
   while true do
-    local _, msg = rednet.receive(net.CONTROL)
+    local sender, msg = rednet.receive(net.CONTROL)
     if type(msg) == "table" and (msg.target == nil or msg.target == os.getComputerID() or msg.target == code) then
-      if msg.cmd == "update" then
+      if msg.cmd == "monitors" then
+        -- a computer picking a monitor asks which ones are taken
+        if api.info.monitor then
+          rednet.send(sender, { cmd = "monitorsReply", monitor = api.info.monitor, label = os.getComputerLabel(), code = code }, net.CONTROL)
+        end
+      elseif msg.cmd == "update" then
         sleep(math.random() * UPDATE_JITTER)
         checkUpdate()
       elseif msg.cmd == "reboot" then
