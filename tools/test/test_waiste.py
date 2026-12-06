@@ -1043,3 +1043,28 @@ def test_two_programs_fetching_at_once_get_their_own_answer(world):
     assert "both true" in comp.logs, comp.logs[-3:]
     urls = [u for u in world.http_log if "manifest.json" in u]
     assert len(set(urls[-2:])) == 2, urls[-2:]
+
+
+@pytest.mark.parametrize("size", [(164, 81), (143, 52), (100, 33), (71, 26), (36, 19), (29, 12)])
+def test_slideshow_fits_any_monitor(world, size):
+    # sizes in characters at text scale 0.5: 8x6, 7x4, 5x3, 4x3, 2x2 and 2x1 blocks
+    disp = world.computer(2)
+    disp.attach("top", "modem")
+    disp.attach("monitor_0", "monitor", size)
+    install(world, disp, "DSPLY")
+    for _ in range(3):  # brand and clock slide
+        world.run(4)
+        rows = [row[0] for row in disp.monitor_cells()[0]]
+        bgs = [row[2] for row in disp.monitor_cells()[0]]
+        assert disp.on and not any(line.startswith("ERROR") for line in disp.logs), disp.logs
+        # nothing drawn into the outer columns of the slide area: the big text was not cut off
+        h = size[1]
+        content = h - 7 if h >= 14 else h
+        empty = {" ", "\x80"}
+        for i in range(content):
+            for j in (0, -1):
+                assert rows[i][j] in empty and bgs[i][j] == "f", (size, i, rows[i], bgs[i])
+        assert sum(1 for r in rows if r.strip()) > 2, rows
+    out = Path(__file__).resolve().parent / "out"
+    out.mkdir(exist_ok=True)
+    render_png(disp, out / f"display-{size[0]}x{size[1]}.png")
