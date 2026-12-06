@@ -110,7 +110,7 @@ Quality: a monitor has 16 colours and each 2x3 pixel block holds 2 of them. The 
 
 ## Network: LAN, router, internet
 
-Ender modems are public: everyone on the server can read and fake everything sent over them. Keep your computers on **wired modems only** (the LAN), and give one computer the ender modem: the router (`ROUTR`). It drops everything from outside except the services you open, e.g. `set waiste.router.expose waistedb` to let friends use your DB, and shows every packet live. The ender modem can also sit on a separate wireless router (`WLESS`) on the same cable.
+Ender modems are public: everyone on the server can read and fake everything sent over them. Keep your computers on **wired modems only** (the LAN), and give one computer the ender modem: the router (`ROUTR`). It never lets in waiste's control traffic (`reboot all` and so on), lets in the services your LAN computers host (like WaisteDB, or only the ones in `waiste.router.expose`), and shows every packet live. The ender modem must sit directly on the computer, not on a cable or a wired modem block. The ender modem can also sit on a separate wireless router (`WLESS`) on the same cable.
 
 Everything about it, plus the address plan (static addresses from a central address server that stores them in WaisteDB), DNS and websites: [docs/network.md](docs/network.md).
 

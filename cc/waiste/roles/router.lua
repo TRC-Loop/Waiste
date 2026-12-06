@@ -5,9 +5,12 @@
 -- talk to this computer's programs. instead the router listens on the repeat channel (65533),
 -- which every rednet send also goes out on, and decides itself what gets in:
 --
---   waiste.router.expose = "waistedb"          services the internet may use (protocol[=hostname])
+--   waiste.router.expose = "auto"      (default) every service a LAN computer hosts
+--   waiste.router.expose = "waistedb"  only these (comma separated protocol[=hostname])
+--   waiste.router.block  = ""          never these, on top of waiste's own control traffic
 --
--- for an exposed service the router answers lookups from the internet with its own id, passes
+-- waiste's control and status traffic (reboot all, update all, ...) never gets in.
+-- for an open service the router answers lookups from the internet with its own id, passes
 -- requests to the LAN computer hosting it and sends the answers back. everything else is dropped.
 -- requests must carry a reqId (waistedb does), that's how answers find their way back.
 --
@@ -21,6 +24,8 @@ local net = require("net")
 local REPEAT, BROADCAST = 65533, 65535
 local UPLINK = "waiste_uplink"
 local PENDING_SECONDS = 30
+local LOOKUP_SECONDS = 3     -- how long a lookup on the LAN may take
+local FRESH_SECONDS = 60     -- a known LAN host is looked up again after this
 local RESOLVE_EVERY = 30
 local LOG_SIZE = 200
 local LOG_FILE = "/waiste/router.log"
@@ -29,21 +34,12 @@ local myId = os.getComputerID()
 
 -- modems
 
-local wanName, wan
-local lanNames = {}
-local names = peripheral.getNames()
-table.sort(names)
-for _, name in ipairs(names) do
-  if peripheral.getType(name) == "modem" then
-    local m = peripheral.wrap(name)
-    if m.isWireless() then
-      if not wan then wanName, wan = name, m end
-    else
-      lanNames[#lanNames + 1] = name
-    end
-  end
+local lanNames, wireless = net.modems()
+local wanName = wireless[1]
+local wan = wanName and peripheral.wrap(wanName)
+if #lanNames == 0 then
+  error("no wired modem: the router needs one for the LAN side. this computer sees: " .. net.describePeripherals(), 0)
 end
-if #lanNames == 0 then error("no wired modem: the router needs one for the LAN side", 0) end
 for _, name in ipairs(lanNames) do
   if not rednet.isOpen(name) then rednet.open(name) end
 end
@@ -75,11 +71,16 @@ local function chooseUplink()
     term.setTextColour(colours.orange)
     print("No ender modem on this router.")
     term.setTextColour(colours.white)
-    print("Put an ender modem on it, or set up a computer with the code WLESS (wireless router) on the same cable, with an ender modem.")
+    print("Put an ender modem directly on this computer, or set up a computer with the code WLESS (wireless router) on the same cable, with an ender modem directly on it.")
+    print("")
+    term.setTextColour(colours.lightGrey)
+    print("This computer sees: " .. net.describePeripherals())
+    term.setTextColour(colours.white)
     print("")
     print("Looking again in 10 seconds...")
     sleep(10)
-    if peripheral.find("modem", function(_, m) return m.isWireless() end) then os.reboot() end
+    local _, now = net.modems()
+    if #now > 0 then os.reboot() end
   end
 end
 
@@ -98,6 +99,7 @@ end
 
 local function parseRules(text)
   local rules, list = {}, {}
+  if text == "auto" then return nil, {} end
   for item in (text or ""):gmatch("[^,%s]+") do
     local protocol, host = item:match("^([^=]+)=(.+)$")
     protocol = protocol or item
@@ -107,8 +109,25 @@ local function parseRules(text)
   return rules, list
 end
 
-local rules, ruleList = parseRules(config.get("waiste.router.expose"))
+local rules, ruleList = parseRules(config.get("waiste.router.expose"))   -- rules nil = auto
 local rateLimit = config.get("waiste.router.rateLimit")
+
+-- never let in: waiste's own control and status traffic, and the link to the wireless router
+local BLOCKED = { [net.CONTROL] = true, [net.STATUS] = true, [UPLINK] = true, dns = true }
+for item in (config.get("waiste.router.block") or ""):gmatch("[^,%s]+") do BLOCKED[item] = true end
+
+local function allowed(protocol, hostname)
+  if type(protocol) ~= "string" or BLOCKED[protocol] then return false end
+  if not rules then return true end
+  local rule = rules[protocol]
+  return rule ~= nil and (hostname == nil or hostname == rule.host)
+end
+
+local function openText()
+  if not rules then return "all LAN services (never waiste control)" end
+  if #ruleList == 0 then return "nothing" end
+  return table.concat(ruleList, ", ")
+end
 
 -- log
 
@@ -166,8 +185,7 @@ local function draw()
   term.setCursorPos(math.max(1, w - 8), 1)
   term.write(clock.date("%H:%M:%S"))
   line(2, (" internet: %s   LAN: %d computers"):format(wanName, countLan()), colours.lightGrey)
-  line(3, " open: " .. (#ruleList > 0 and table.concat(ruleList, ", ") or "nothing (set waiste.router.expose)"),
-    #ruleList > 0 and colours.yellow or colours.lightGrey)
+  line(3, " open: " .. openText(), colours.yellow)
   line(4, (" in %d  out %d  dropped %d  limited %d  errors %d"):format(stats.inbound, stats.outbound, stats.dropped, stats.limited, stats.errors), colours.white, colours.grey)
   local first = math.max(1, #log - (h - 5) + 1)
   local y = 5
@@ -182,12 +200,13 @@ end
 local function summary()
   if not waiste then return end
   waiste.info.summary = ("%d in, %d out, %d dropped"):format(stats.inbound, stats.outbound, stats.dropped)
-  waiste.info.router = { wan = wanName, uplink = uplinkId, lan = #lanNames, open = ruleList, dropped = stats.dropped }
+  waiste.info.router = { wan = wanName, uplink = uplinkId, lan = #lanNames, open = openText(), dropped = stats.dropped }
 end
 
 -- forwarding
 
-local servers = {}      -- protocol -> LAN computer id
+local servers = {}      -- protocol -> { id, host, at }, the LAN computer hosting it
+local asking = {}       -- protocol .. hostname -> { at, senders = { internet computers waiting } }
 local pending = {}      -- our reqId -> { sender, reqId, protocol, server, at }
 local counter = 0
 local seen, seenOrder = {}, {}
@@ -227,27 +246,42 @@ local function drop(text)
   add("drop", text)
 end
 
+local function answer(sender, protocol, host)
+  wanSend(sender, "dns", { sType = "lookup response", sProtocol = protocol, sHostname = host })
+  add("in", ("#%d looked up %s"):format(sender, protocol))
+end
+
+-- asks the LAN who hosts a service, the answer arrives in fromLan. sender: an internet computer
+-- waiting for the answer, nil to just refresh what we know
+local function lookup(protocol, hostname, sender)
+  local known = servers[protocol]
+  if known and (hostname == nil or hostname == known.host) and os.clock() - known.at < FRESH_SECONDS then
+    if sender then answer(sender, protocol, known.host) end
+    return
+  end
+  local key = protocol .. "\0" .. (hostname or "")
+  local entry = asking[key]
+  if not entry then
+    entry = { at = os.clock(), protocol = protocol, hostname = hostname, senders = {} }
+    asking[key] = entry
+    rednet.broadcast({ sType = "lookup", sProtocol = protocol, sHostname = hostname }, "dns")
+  end
+  if sender then entry.senders[sender] = true end
+end
+
 local function fromInternet(frame, reply)
   if type(frame) ~= "table" or not frame.nMessageID or not remember(frame.nMessageID) then return end
   local sender = tonumber(frame.nSender) or reply
   local protocol, msg = frame.sProtocol, frame.message
   if frame.nRecipient == BROADCAST then
     if protocol == "dns" and type(msg) == "table" and msg.sType == "lookup" then
-      local rule = rules[msg.sProtocol]
-      if rule and (msg.sHostname == nil or msg.sHostname == rule.host) then
-        if servers[rule.protocol] then
-          wanSend(sender, "dns", { sType = "lookup response", sProtocol = rule.protocol, sHostname = rule.host })
-          add("in", ("#%d looked up %s"):format(sender, rule.protocol))
-        else
-          add("error", ("#%d looked up %s, no LAN computer hosts it"):format(sender, rule.protocol))
-        end
-      end
-      return   -- lookups for things we don't offer are other people's business
+      -- lookups for things we don't offer are other people's business, they are not logged
+      if allowed(msg.sProtocol, msg.sHostname) then lookup(msg.sProtocol, msg.sHostname, sender) end
+      return
     end
     drop(("broadcast %s from #%d"):format(tostring(protocol), sender))
   elseif frame.nRecipient == myId then
-    local rule = rules[protocol]
-    if not rule then
+    if not allowed(protocol) then
       return drop(("%s from #%d, not open"):format(tostring(protocol), sender))
     end
     if limited(sender) then
@@ -257,7 +291,7 @@ local function fromInternet(frame, reply)
     if type(msg) ~= "table" or msg.reqId == nil then
       return drop(("%s from #%d without reqId"):format(protocol, sender))
     end
-    local server = servers[protocol]
+    local server = servers[protocol] and servers[protocol].id
     if not server then
       stats.errors = stats.errors + 1
       add("error", ("%s from #%d, no LAN computer hosts it"):format(protocol, sender))
@@ -278,6 +312,18 @@ end
 
 local function fromLan(sender, msg, protocol)
   if protocol == net.STATUS then lanSeen[sender] = os.clock() return end
+  if protocol == "dns" and type(msg) == "table" and msg.sType == "lookup response" and allowed(msg.sProtocol, msg.sHostname) then
+    local before = servers[msg.sProtocol]
+    servers[msg.sProtocol] = { id = sender, host = msg.sHostname, at = os.clock() }
+    if not before or before.id ~= sender then add("info", ("%s is on LAN computer #%d"):format(msg.sProtocol, sender)) end
+    for key, entry in pairs(asking) do
+      if entry.protocol == msg.sProtocol and (entry.hostname == nil or entry.hostname == msg.sHostname) then
+        for waiting in pairs(entry.senders) do answer(waiting, msg.sProtocol, msg.sHostname) end
+        asking[key] = nil
+      end
+    end
+    return
+  end
   if protocol == UPLINK then
     if sender == uplinkId and type(msg) == "table" and msg.cmd == "frame" then fromInternet(msg.frame, msg.reply) end
     return
@@ -296,6 +342,15 @@ end
 
 local function expire()
   local now = os.clock()
+  for key, entry in pairs(asking) do
+    if now - entry.at > LOOKUP_SECONDS then
+      asking[key] = nil
+      if next(entry.senders) then
+        stats.errors = stats.errors + 1
+        add("error", ("lookup for %s: no LAN computer hosts it"):format(entry.protocol))
+      end
+    end
+  end
   for id, p in pairs(pending) do
     if now - p.at > PENDING_SECONDS then
       pending[id] = nil
@@ -307,15 +362,10 @@ end
 
 -- loops
 
+-- keeps the explicitly opened services looked up, so the log shows where they are
 local function resolver()
   while true do
-    for _, protocol in ipairs(ruleList) do
-      local id = rednet.lookup(protocol, rules[protocol].host)
-      if id ~= servers[protocol] then
-        add(id and "info" or "error", id and ("%s is on LAN computer #%d"):format(protocol, id) or (protocol .. ": no LAN computer hosts it"))
-      end
-      servers[protocol] = id
-    end
+    for _, protocol in ipairs(ruleList) do lookup(protocol, rules[protocol].host) end
     sleep(RESOLVE_EVERY)
   end
 end
@@ -353,7 +403,7 @@ local function events()
 end
 
 add("info", ("router up: internet on %s, LAN on %s"):format(wanName, table.concat(lanNames, ", ")))
-if #ruleList == 0 then add("info", "nothing is open to the internet, set waiste.router.expose") end
+add("info", "open to the internet: " .. openText())
 summary()
 draw()
 parallel.waitForAny(events, resolver)

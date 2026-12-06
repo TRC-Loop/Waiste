@@ -814,24 +814,39 @@ def run_client(world, comp, body):
     world.run(60, until=lambda: not comp.on)
 
 
-def test_router_blocks_everything_by_default(world):
-    srv, router, friend = base_with_router(world)
+def test_router_opens_lan_services_but_never_control(world):
+    srv, router, friend = base_with_router(world)                 # default: expose = auto
     run_client(world, friend,
         'rednet.open("top")\n'
         'rednet.broadcast({ cmd = "reboot" }, "waiste_ctl")\n'      # 'waiste reboot all' from outside
         'rednet.send(2, { cmd = "reboot" }, "waiste_ctl")\n'
-        'print("db " .. tostring((rednet.lookup("waistedb", "waistedb"))))\n')
-    world.run(3)
-    assert "db nil" in friend.logs, friend.logs
-    boots = len([u for u in world.http_log if u.endswith("manifest.json")])
+        'print("db " .. tostring((rednet.lookup("waistedb", "waistedb"))))\n'
+        'print("ctl " .. tostring((rednet.lookup("waiste_ctl"))))\n')
     world.run(5)
+    assert "db 2" in friend.logs and "ctl nil" in friend.logs, friend.logs
     assert srv.on and router.on
     screen = router.screen()
-    assert "ROUTER #2" in screen and "open: nothing" in screen, screen
+    assert "open: all LAN services (never waiste control)" in screen, screen
+    assert "waistedb is on LAN computer #1" in screen
     assert "broadcast waiste_ctl from #9" in screen and "waiste_ctl from #9, not open" in screen, screen
-    # the LAN never sees the friend: the DB server only ever got LAN frames
+    # the LAN never sees the friend's frames
     assert not any(cid == 9 and name == "back" for cid, name, _, _ in world.transmissions)
-    assert boots == len([u for u in world.http_log if u.endswith("manifest.json")])
+
+
+def test_router_with_a_list_only_opens_that(world):
+    srv, router, friend = base_with_router(world, expose="somethingelse")
+    run_client(world, friend, 'rednet.open("top")\nprint("db " .. tostring((rednet.lookup("waistedb", "waistedb"))))\n')
+    assert "db nil" in friend.logs, friend.logs
+    assert "open: somethingelse" in router.screen()
+
+
+def test_wireless_router_says_what_it_sees(world):
+    antenna = world.computer(3, width=51, height=19)
+    antenna.attach("back", "modem", {"net": "lan1"})
+    antenna.attach("monitor_0", "monitor", (20, 10))
+    install(world, antenna, "WLESS")
+    screen = " ".join(antenna.screen().split())
+    assert "no ender modem" in screen and "back: wired modem" in screen and "monitor_0: monitor" in screen, screen
 
 
 def test_router_forwards_an_exposed_service(world):

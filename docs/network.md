@@ -53,13 +53,14 @@ The wireless router only passes frames between the ender network and its router,
 
 1. The LAN computers have **only wired modems**. A computer with an ender modem is on the internet, router or not, and anyone can send it `waiste reboot all`.
 2. One router per base. It needs at least one wired modem (LAN) and an ender modem, or a wireless router on the cable.
-3. Only open what you need: `set waiste.router.expose waistedb` lets the internet use your WaisteDB, nothing else.
+3. By default the router lets in every service a LAN computer hosts (like WaisteDB), and never waiste's own control traffic. To open only some: `set waiste.router.expose waistedb`.
+4. **Ender modems go directly on a side of the computer.** One placed on a cable or a wired modem block belongs to that block, and the computer can't see it. The router and the wireless router print what they see when something is missing.
 
 ## Router (`ROUTR`)
 
 What it does:
 
-- **Firewall.** Everything from the internet is dropped, except lookups for and requests to exposed services.
+- **Firewall.** waiste's control and status traffic (`reboot all`, `update all`, the status board feed) never gets in. By default every service a LAN computer hosts is open (`auto`); set a list to open only those.
 - **Port forwarding.** For an exposed service (e.g. `waistedb`) the router answers lookups from the internet with its own id. Requests are passed to the LAN computer that hosts the service, and its answers go back to the sender. The friend's app never knows the DB is behind a router.
 - **Rate limit.** One internet computer may send `waiste.router.rateLimit` (default 30) requests per 10 seconds.
 - **Log.** The screen shows live traffic, newest at the bottom, and `/waiste/router.log` keeps the last 200 lines (saved every 30 seconds). Press `c` to clear the screen log.
@@ -67,7 +68,7 @@ What it does:
 ```
  ROUTER #2 router-2                       20:14:59
  internet: wireless router #3   LAN: 2 computers
- open: waistedb
+ open: all LAN services (never waiste control)
  in 5  out 5  dropped 1  limited 0  errors 0
 20:14:59 info router up: internet on wireless router #3, LAN on back
 20:14:59 info waistedb is on LAN computer #1
@@ -83,13 +84,14 @@ Settings (`set <name> <value>`):
 
 | Setting | Default | |
 |---|---|---|
-| `waiste.router.expose` | empty | comma separated `protocol[=hostname]`, e.g. `waistedb`. Empty = nothing gets in |
+| `waiste.router.expose` | `auto` | `auto` = every service hosted on the LAN. Or a comma separated list `protocol[=hostname]`, e.g. `waistedb`. Empty = nothing gets in |
+| `waiste.router.block` | empty | protocols that never get in, on top of waiste's control traffic |
 | `waiste.router.rateLimit` | `30` | requests per 10 seconds per internet computer |
 | `waiste.router.uplink` | | id of the wireless router, set on first start |
 
 Limits, honestly:
 
-- An exposed service is open to **everyone** on the server. The router can't tell your friends from anyone else, because sender ids can be faked. If that matters, set `waiste.db.token` on the DB server and give the token to your friends. But the token travels in the clear over ender modems, so it keeps out the casual, not someone who reads channel 65533.
+- An open service is open to **everyone** on the server. The router can't tell your friends from anyone else, because sender ids can be faked. If that matters, set `waiste.db.token` on the DB server and give the token to your friends. But the token travels in the clear over ender modems, so it keeps out the casual, not someone who reads channel 65533.
 - Only request/answer services that send a `reqId` can be forwarded (WaisteDB does). That's how the router knows where an answer goes.
 - LAN computers can't reach the internet yet (outgoing traffic, NAT). That comes with addresses and routing between bases.
 
@@ -142,3 +144,12 @@ Names instead of addresses: `db.waiste` → `100.7.0.1:waistedb`. The DNS server
 ## Websites (planned)
 
 Comes after DNS: a web server role that serves pages from a folder, and a browser in TRMNL, all over the router's port forwarding.
+
+## Troubleshooting
+
+| Message | Fix |
+|---|---|
+| `no ender modem: the wireless router ...` | The ender modem has to be directly on a side of the `WLESS` computer. The message lists what the computer sees: if no `ender/wireless modem` is in it, move the modem. Also check that `WLESS` is on the computer with the ender modem and `ROUTR` on the one connected to your LAN, not the other way round |
+| Router shows `No ender modem on this router` and waits | It has no ender modem itself and found no working `WLESS` on its cable. Fix the `WLESS` first, the router picks it up within 10 seconds |
+| `no wired modem` | Put a wired modem on the computer and right-click it so it shows red (connected) |
+| A friend gets `db server not found` | The DB server must be on the router's LAN cable, and `waiste.router.expose` must be `auto` or include `waistedb`. The router log shows the lookup |

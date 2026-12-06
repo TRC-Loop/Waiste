@@ -135,16 +135,35 @@ end
 
 -- printing
 
+-- like CC's write: wraps at word boundaries, scrolls at the bottom
 function write(text)
   text = tostring(text)
   local w, h = term.getSize()
-  for part in text:gmatch("[^\n]*\n?") do
-    if part == "" then break end
-    local line, newline = part:gsub("\n$", "")
-    term.write(line)
-    if newline > 0 then
-      local _, y = term.getCursorPos()
-      if y >= h then term.scroll(1) term.setCursorPos(1, h) else term.setCursorPos(1, y + 1) end
+  local function newLine()
+    local _, y = term.getCursorPos()
+    if y >= h then term.scroll(1) term.setCursorPos(1, h) else term.setCursorPos(1, y + 1) end
+  end
+  while #text > 0 do
+    local spaces = text:match("^[ \t]+")
+    local nl = text:match("^\n")
+    local word = text:match("^[^ \t\n]+")
+    if nl then
+      newLine()
+      text = text:sub(2)
+    elseif spaces then
+      term.write(spaces)
+      text = text:sub(#spaces + 1)
+    else
+      local x = term.getCursorPos()
+      if x + #word - 1 > w and x > 1 then newLine() end
+      while #word > w do   -- a word longer than the screen is cut into lines
+        term.write(word:sub(1, w))
+        word = word:sub(w + 1)
+        text = text:sub(w + 1)
+        newLine()
+      end
+      term.write(word)
+      text = text:sub(#word + 1)
     end
   end
 end

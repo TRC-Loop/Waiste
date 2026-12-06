@@ -10,22 +10,16 @@ local REPEAT, BROADCAST = 65533, 65535
 local UPLINK = "waiste_uplink"
 local myId = os.getComputerID()
 
-local wanName, wan
-local lanNames = {}
-local names = peripheral.getNames()
-table.sort(names)
-for _, name in ipairs(names) do
-  if peripheral.getType(name) == "modem" then
-    local m = peripheral.wrap(name)
-    if m.isWireless() then
-      if not wan then wanName, wan = name, m end
-    else
-      lanNames[#lanNames + 1] = name
-    end
-  end
+local net = require("net")
+local lanNames, wireless = net.modems()
+local wanName = wireless[1]
+local wan = wanName and peripheral.wrap(wanName)
+if not wan then
+  error("no ender modem: the wireless router (WLESS) is the computer that holds the router's ender modem. " .. "an ender modem must sit directly on a side of this computer, not on a cable or a wired modem block. this computer sees: " .. net.describePeripherals(), 0)
 end
-if not wan then error("no ender modem: the wireless router needs one", 0) end
-if #lanNames == 0 then error("no wired modem: the wireless router needs a cable to its router", 0) end
+if #lanNames == 0 then
+  error("no wired modem: the wireless router needs a cable to its router. this computer sees: " .. net.describePeripherals(), 0)
+end
 
 rednet.close(wanName)
 wan.closeAll()

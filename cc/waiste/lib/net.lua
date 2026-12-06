@@ -19,4 +19,34 @@ function M.open()
   return rednet.isOpen()
 end
 
+-- the modems attached to this computer: wired (LAN) and wireless/ender, sorted by name
+function M.modems()
+  local wired, wireless = {}, {}
+  local names = peripheral.getNames()
+  table.sort(names)
+  for _, name in ipairs(names) do
+    if peripheral.getType(name) == "modem" then
+      local m = peripheral.wrap(name)
+      if m.isWireless and m.isWireless() then wireless[#wireless + 1] = name else wired[#wired + 1] = name end
+    end
+  end
+  return wired, wireless
+end
+
+-- what this computer sees, for error messages: "top: ender/wireless modem, back: wired modem"
+function M.describePeripherals()
+  local names = peripheral.getNames()
+  table.sort(names)
+  local parts = {}
+  for _, name in ipairs(names) do
+    local kind = peripheral.getType(name) or "?"
+    if kind == "modem" then
+      local m = peripheral.wrap(name)
+      kind = (m.isWireless and m.isWireless()) and "ender/wireless modem" or "wired modem"
+    end
+    parts[#parts + 1] = name .. ": " .. kind
+  end
+  return #parts > 0 and table.concat(parts, ", ") or "nothing"
+end
+
 return M
