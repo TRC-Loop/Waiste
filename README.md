@@ -24,6 +24,8 @@ After the reboot it asks for the code. The DB app codes also ask for your name, 
 
 The modem is optional for `DSPLY`, `SIREN` and `BEEPS`. Without one, the computer still updates itself but doesn't show up on the status board and doesn't get `update all`.
 
+Monitors through wired modems: right-click the modem at the monitor to turn it on (chat shows `Peripheral "monitor_0" connected`), and give the computer its own wired modem on the same cable. `peripherals` in the shell lists what the computer sees. With several monitors on one network, pick one with `set waiste.status.monitor monitor_1` (or `waiste.display.monitor`).
+
 An existing `startup.lua` is moved to `startup.old.lua`. The DB server keeps the existing `/data` and reads tables from the old version.
 
 Requirements: http must be enabled in the CC config (it is by default), and this repo must be public, because the computers download from `raw.githubusercontent.com` without credentials.
@@ -58,6 +60,7 @@ Set with `set <name> <value>` in the shell (the CC settings API), and see the de
 | `waiste.db.dataDir` | `/data` | e.g. `/disk/data` to store on a disk drive |
 | `waiste.db.history` | `100` | changes kept per table for undo |
 | `waiste.db.token` | empty | optional shared token, empty turns it off. Must match on server and apps |
+| `waiste.display.monitor`, `waiste.status.monitor` | | monitor name, e.g. `monitor_1`, when several monitors share a wired network. Unset uses the first one found |
 | `waiste.display.slideSeconds` | `6` | |
 | `waiste.display.scale`, `waiste.status.scale` | `0.5` | monitor text scale |
 | `waiste.siren.side` | | only sound while this side has redstone |

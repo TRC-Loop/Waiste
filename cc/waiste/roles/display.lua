@@ -1,6 +1,7 @@
 -- slideshow on an advanced monitor (built for 8x6): brand, big clock, footer with time and date
 local config = require("config")
 local clock = require("clock")
+local net = require("net")
 local pixel = require("pixel")
 
 local CONFIG = {
@@ -33,7 +34,7 @@ local STYLE = {
 local LINE_BOTTOM = "\143"
 local H = pixel.FONT_HEIGHT
 
-local monitor = peripheral.find("monitor") or error("no monitor attached", 0)
+local monitor = net.monitor("waiste.display.monitor")
 local width, height, contentRows
 local ink = {}
 local lastRows = {}

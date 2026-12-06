@@ -359,6 +359,8 @@ function peripheral.find(kind, filter)
   end
   return table.unpack(found)
 end
+function peripheral.wrap(name) return attached[name] end
+function peripheral.getType(name) return attached[name] and attached[name].__kind end
 function peripheral.getNames()
   local names = {}
   for name in pairs(attached) do names[#names + 1] = name end

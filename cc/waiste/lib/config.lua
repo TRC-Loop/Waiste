@@ -19,6 +19,8 @@ M.DEFS = {
 
   ["waiste.display.scale"] = { type = "number", default = 0.5, description = "monitor text scale of the slideshow" },
   ["waiste.display.slideSeconds"] = { type = "number", default = 6, description = "seconds per slide" },
+  ["waiste.display.monitor"] = { type = "string", description = "monitor name for the slideshow, e.g. monitor_0, unset uses the first one" },
+  ["waiste.status.monitor"] = { type = "string", description = "monitor name for the status board, e.g. monitor_1, unset uses the first one" },
   ["waiste.status.scale"] = { type = "number", default = 0.5, description = "monitor text scale of the status board" },
   ["waiste.siren.side"] = { type = "string", description = "only sound while this side has redstone, unset is always on" },
   ["waiste.beep.side"] = { type = "string", description = "beep on each redstone pulse on this side" },

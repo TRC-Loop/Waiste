@@ -519,3 +519,24 @@ def render_png(comp, path):
     from render import render_monitor
     cells, palette = comp.monitor_cells()
     render_monitor(cells, palette, path)
+
+
+def test_monitor_by_name_and_clear_error(world):
+    board = world.computer(7)
+    board.attach("top", "modem")
+    install(world, board, "STATS")
+    world.run(1)
+    assert "no monitor found, this computer sees: top" in board.screen(), board.screen()
+    # two monitors on a wired network, the board must use the named one
+    board.attach("monitor_0", "monitor", (60, 20))
+    board.attach("monitor_1", "monitor", (164, 81))
+    board.lua.execute('settings.set("waiste.status.monitor", "monitor_1") settings.save()')
+    board.boot()
+    world.run(5)
+    text = "\n".join(row[0] for row in board.monitor_cells("monitor_1")[0])
+    assert "SERVICES" in text
+    assert "SERVICES" not in "\n".join(row[0] for row in board.monitor_cells("monitor_0")[0])
+    board.lua.execute('settings.set("waiste.status.monitor", "monitor_9") settings.save()')
+    board.boot()
+    world.run(2)
+    assert "monitor monitor_9 not found" in board.screen()

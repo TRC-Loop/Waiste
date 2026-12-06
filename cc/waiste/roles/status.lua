@@ -28,7 +28,7 @@ local CONFIG = {
   lineBottom = "\143",
 }
 
-local monitor = peripheral.find("monitor") or error("no monitor attached", 0)
+local monitor = net.monitor("waiste.status.monitor")
 local ink = {}
 local services = {}
 local events = {}
