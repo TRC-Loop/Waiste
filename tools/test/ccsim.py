@@ -298,8 +298,9 @@ class World:
 
     def http_get(self, url):
         self.http_log.append(url)
-        if url in self.urls:
-            return self.urls[url], None
+        plain = url.split("?n=")[0].split("&n=")[0]   # the per-request part waiste adds
+        if plain in self.urls:
+            return self.urls[plain], None
         if not url.startswith(RAW):
             return None, "blocked"
         rest = url[len(RAW):].split("?")[0]

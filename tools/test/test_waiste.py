@@ -1026,3 +1026,20 @@ def test_computer_on_the_internet_without_router_gets_no_address(world):
         'local r, err = rpc.call("waiste_dhcp", "dhcp", "lease", { computer = 20 })\n'
         'print("lease " .. tostring(r) .. " " .. tostring(err))\n')
     assert any("without a router" in line for line in net["friend"].logs), net["friend"].logs[-3:]
+
+
+def test_two_programs_fetching_at_once_get_their_own_answer(world):
+    """http.get matches answers by url: the same url twice at once used to crash with a closed file."""
+    comp = world.computer(1)
+    shutil.copytree(world.github_root, comp.root, dirs_exist_ok=True)
+    (comp.root / "prog.lua").write_text(
+        'package.path = "/waiste/lib/?.lua;" .. package.path\n'
+        'require("config").define()\nlocal update = require("update")\n'
+        'local a, b\n'
+        'parallel.waitForAll(function() a = update.fetchManifest() end, function() b = update.fetchManifest() end)\n'
+        'print("both " .. tostring(a ~= nil and b ~= nil))\n')
+    comp.boot("prog.lua")
+    world.run(5, until=lambda: not comp.on)
+    assert "both true" in comp.logs, comp.logs[-3:]
+    urls = [u for u in world.http_log if "manifest.json" in u]
+    assert len(set(urls[-2:])) == 2, urls[-2:]

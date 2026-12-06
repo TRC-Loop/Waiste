@@ -28,18 +28,26 @@ function M.baseUrl()
   return ("https://raw.githubusercontent.com/%s/%s/cc/"):format(config.get("waiste.repo"), config.get("waiste.ref"))
 end
 
+-- http.get matches its answer by url: two programs fetching the same url at the same time get
+-- the same handle, one closes it and the other crashes ("attempt to use a closed file").
+-- every request gets its own url, and a broken read is an error, never a crash
+local requests = 0
 local function get(url)
   if not http then return nil, "http is disabled in the CC config" end
-  local res, err = http.get(url, nil, true)
+  requests = requests + 1
+  local unique = ("%s%sn=%d-%d-%d"):format(url, url:find("?", 1, true) and "&" or "?", os.getComputerID(), os.epoch("utc"), requests)
+  local ok, res, err = pcall(http.get, unique, nil, true)
+  if not ok then return nil, tostring(res) end
   if not res then return nil, err end
-  local body = res.readAll()
-  res.close()
+  local readOk, body = pcall(res.readAll)
+  pcall(res.close)
+  if not readOk then return nil, tostring(body) end
   return body
 end
 
--- the manifest comes from the branch. the query string asks github's cache for a fresh copy
+-- the manifest comes from the branch
 local function fetch(path)
-  return get(M.baseUrl() .. path .. "?t=" .. os.epoch("utc"))
+  return get(M.baseUrl() .. path)
 end
 
 -- every other file comes from the commit the manifest was built from. those never change, so
@@ -48,7 +56,7 @@ function M.fileUrl(manifest, path)
   if manifest and manifest.commit then
     return ("https://raw.githubusercontent.com/%s/%s/cc/%s"):format(config.get("waiste.repo"), manifest.commit, path)
   end
-  return M.baseUrl() .. path .. "?t=" .. os.epoch("utc")
+  return M.baseUrl() .. path
 end
 
 function M.fetchFile(manifest, path)
@@ -174,11 +182,8 @@ function M.normalizeUrl(url)
 end
 
 function M.fetchUrl(url)
-  if not http then return nil, "http is disabled in the CC config" end
-  local res, err = http.get(url, nil, true)
-  if not res then return nil, err end
-  local body = res.readAll()
-  res.close()
+  local body, err = get(url)
+  if not body then return nil, err end
   if not body or body == "" then return nil, "the link returned nothing" end
   local ok, loadErr = load(body, "=" .. url)
   if not ok then return nil, "not a lua script: " .. tostring(loadErr) end

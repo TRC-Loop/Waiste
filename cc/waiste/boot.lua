@@ -105,8 +105,14 @@ local function syncAll()
   return changed + custom, result
 end
 
+local syncing = false
+
 local function checkUpdate()
-  local changed, result = syncAll()
+  if syncing then return end   -- "update all" during the timed check: one at a time
+  syncing = true
+  local ok, changed, result = pcall(syncAll)
+  syncing = false
+  if not ok then changed, result = nil, changed end   -- a crash in an update never stops the computer
   if changed == nil then
     api.updateError = result
     api.log("update failed: " .. tostring(result))
