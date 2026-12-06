@@ -1,5 +1,34 @@
 {
- "commit": "2db06ec5321beaa787184c5b32603d183ca51387",
+ "apps": {
+  "calc": {
+   "colour": "orange",
+   "detail": "calculator",
+   "icon": "+-=",
+   "main": "apps/calc.lua",
+   "title": "Calc"
+  },
+  "notes": {
+   "colour": "yellow",
+   "detail": "write things down",
+   "icon": "=_=",
+   "main": "apps/notes.lua",
+   "title": "Notes"
+  },
+  "timer": {
+   "colour": "cyan",
+   "detail": "stopwatch and countdown",
+   "icon": "(:)",
+   "main": "apps/timer.lua",
+   "title": "Timer"
+  },
+  "worm": {
+   "colour": "green",
+   "detail": "eat, grow, don't bite yourself",
+   "icon": "~~o",
+   "main": "apps/worm.lua",
+   "title": "Worm"
+  }
+ },
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -13,19 +42,25 @@
   "waiste/lib/rpc.lua"
  ],
  "files": {
+  "apps/calc.lua": "4a9436cd-3810",
+  "apps/notes.lua": "2ac86cb7-1681",
+  "apps/timer.lua": "61bd13dc-3327",
+  "apps/worm.lua": "5b69fd17-3381",
   "startup.lua": "0613b8d6-360",
   "waiste/bin/waiste.lua": "2b9592b2-3859",
-  "waiste/boot.lua": "34fac2a7-9688",
+  "waiste/boot.lua": "00f65d28-10165",
+  "waiste/lib/browser.lua": "5155a15b-7932",
   "waiste/lib/clock.lua": "15d6ad67-800",
-  "waiste/lib/config.lua": "3668f00d-4520",
+  "waiste/lib/config.lua": "51dbee66-5308",
   "waiste/lib/hash.lua": "07414614-416",
   "waiste/lib/monitor.lua": "4eb08bb7-4078",
-  "waiste/lib/net.lua": "006c7d76-2722",
-  "waiste/lib/picker.lua": "4bee1a62-7142",
+  "waiste/lib/net.lua": "37165d4c-2965",
+  "waiste/lib/page.lua": "26fbe788-7800",
+  "waiste/lib/picker.lua": "6d48b596-7277",
   "waiste/lib/pixel.lua": "61c84cb1-5932",
-  "waiste/lib/rpc.lua": "0bf9a93b-3310",
+  "waiste/lib/rpc.lua": "19a6148e-3645",
   "waiste/lib/ui.lua": "4b8bcd80-12679",
-  "waiste/lib/update.lua": "1fa5a59d-6937",
+  "waiste/lib/update.lua": "2a70c3b3-7175",
   "waiste/lib/waistedb.lua": "4c3ccb56-7041",
   "waiste/roles/beep.lua": "5c9758d7-1690",
   "waiste/roles/dbapp.lua": "191df88a-18116",
@@ -34,10 +69,12 @@
   "waiste/roles/display.lua": "3ebe5d89-7695",
   "waiste/roles/dns.lua": "22597fb6-8008",
   "waiste/roles/image.lua": "2dc4097f-11280",
-  "waiste/roles/router.lua": "3dd20f8e-23228",
+  "waiste/roles/pocket.lua": "3a8754df-25364",
+  "waiste/roles/router.lua": "62087fda-25438",
   "waiste/roles/siren.lua": "1c66ab0a-3106",
-  "waiste/roles/status.lua": "4f135b75-15709",
-  "waiste/roles/trmnl.lua": "06475fb2-13262",
+  "waiste/roles/status.lua": "76ba6622-20158",
+  "waiste/roles/trmnl.lua": "5f23af12-13393",
+  "waiste/roles/websv.lua": "0c70419b-6319",
   "waiste/roles/wless.lua": "68217c4d-4527"
  },
  "roles": {
@@ -114,6 +151,17 @@
    "name": "picture",
    "title": "Picture frame"
   },
+  "POCKT": {
+   "files": [
+    "waiste/lib/page.lua",
+    "waiste/lib/browser.lua"
+   ],
+   "interactive": true,
+   "main": "waiste/roles/pocket.lua",
+   "name": "pocket",
+   "title": "Pocket OS",
+   "wizard": true
+  },
   "ROUTR": {
    "main": "waiste/roles/router.lua",
    "name": "router",
@@ -137,6 +185,8 @@
   },
   "TRMNL": {
    "files": [
+    "waiste/lib/browser.lua",
+    "waiste/lib/page.lua",
     "waiste/lib/ui.lua",
     "waiste/lib/waistedb.lua",
     "waiste/roles/dbapp.lua"
@@ -146,6 +196,15 @@
    "name": "trmnl",
    "title": "Terminal"
   },
+  "WEBSV": {
+   "files": [
+    "waiste/lib/waistedb.lua"
+   ],
+   "main": "waiste/roles/websv.lua",
+   "name": "web",
+   "quiet": true,
+   "title": "Web server"
+  },
   "WLESS": {
    "main": "waiste/roles/wless.lua",
    "name": "wless",
@@ -153,5 +212,5 @@
    "title": "Wireless router"
   }
  },
- "version": "64839437"
+ "version": "277c3e30"
 }

@@ -87,6 +87,8 @@
       "title": "Terminal",
       "main": "waiste/roles/trmnl.lua",
       "files": [
+        "waiste/lib/browser.lua",
+        "waiste/lib/page.lua",
         "waiste/lib/ui.lua",
         "waiste/lib/waistedb.lua",
         "waiste/roles/dbapp.lua"
@@ -122,6 +124,56 @@
         "waiste/lib/waistedb.lua"
       ],
       "quiet": true
+    },
+    "WEBSV": {
+      "name": "web",
+      "title": "Web server",
+      "main": "waiste/roles/websv.lua",
+      "files": [
+        "waiste/lib/waistedb.lua"
+      ],
+      "quiet": true
+    },
+    "POCKT": {
+      "name": "pocket",
+      "title": "Pocket OS",
+      "main": "waiste/roles/pocket.lua",
+      "files": [
+        "waiste/lib/page.lua",
+        "waiste/lib/browser.lua"
+      ],
+      "interactive": true,
+      "wizard": true
+    }
+  },
+  "apps": {
+    "calc": {
+      "title": "Calc",
+      "detail": "calculator",
+      "icon": "+-=",
+      "colour": "orange",
+      "main": "apps/calc.lua"
+    },
+    "notes": {
+      "title": "Notes",
+      "detail": "write things down",
+      "icon": "=_=",
+      "colour": "yellow",
+      "main": "apps/notes.lua"
+    },
+    "timer": {
+      "title": "Timer",
+      "detail": "stopwatch and countdown",
+      "icon": "(:)",
+      "colour": "cyan",
+      "main": "apps/timer.lua"
+    },
+    "worm": {
+      "title": "Worm",
+      "detail": "eat, grow, don't bite yourself",
+      "icon": "~~o",
+      "colour": "green",
+      "main": "apps/worm.lua"
     }
   }
 }

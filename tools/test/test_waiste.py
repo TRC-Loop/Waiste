@@ -723,7 +723,8 @@ def test_trmnl_controls_the_network(world, github):
     world.run(0.5)
     t.key("b")
     world.run(0.5)
-    for _ in range(3):
+    assert "Browser" in t.screen(), t.screen()
+    for _ in range(4):
         t.key("down")
     t.key("enter")                       # Pictures -> only one frame -> picture list
     world.run(2)
@@ -733,8 +734,8 @@ def test_trmnl_controls_the_network(world, github):
     assert '"cpg-logo"' in (frame.root / ".settings").read_text()
 
     # the database app runs inside TRMNL and comes back
-    t.key("up")
-    t.key("up")
+    for _ in range(3):
+        t.key("up")
     t.key("enter")                       # Database
     world.run(2)
     assert "Databases" in t.screen(), t.screen()
@@ -1068,3 +1069,228 @@ def test_slideshow_fits_any_monitor(world, size):
     out = Path(__file__).resolve().parent / "out"
     out.mkdir(exist_ok=True)
     render_png(disp, out / f"display-{size[0]}x{size[1]}.png")
+
+
+# pocket OS
+
+def pocket_setup(world, pocket, name="Arne", pin=""):
+    """Installs POCKT and walks through the welcome wizard."""
+    install(world, pocket, "POCKT")
+    world.run(2)
+    assert "W A I S T E" in pocket.screen(), pocket.screen()
+    pocket.key("enter")                              # start
+    world.run(0.5)
+    assert "what should we call you" in pocket.screen(), pocket.screen()
+    pocket.type(name + "\n")
+    world.run(0.5)
+    assert "pick a colour" in pocket.screen(), pocket.screen()
+    pocket.key("right")                              # cyan
+    pocket.key("enter")
+    world.run(0.5)
+    assert "Modem  4/6" in pocket.screen(), pocket.screen()
+    pocket.key("enter")                              # ender
+    world.run(0.5)
+    assert "lock it with a PIN" in pocket.screen(), pocket.screen()
+    pocket.type(pin + "\n")
+    if pin:
+        world.run(0.3)
+        pocket.type(pin + "\n")
+    world.run(0.5)
+    screen = pocket.screen()
+    assert "[x] Calc" in screen and "[x] Worm" in screen, screen  # all apps picked by default
+    pocket.key("down")                              # untick Notes
+    pocket.key("enter")
+    world.run(0.3)
+    assert "[ ] Notes" in pocket.screen(), pocket.screen()
+    pocket.key("end")
+    pocket.key("enter")                              # done
+    world.run(4)
+    assert "all set, " + name in pocket.screen(), pocket.screen()
+    pocket.key("enter")
+    world.run(0.5)
+
+
+def test_pocket_os_wizard_apps_and_lock(world):
+    pocket = world.computer(30, width=26, height=20)
+    pocket.attach("back", "modem")
+    pocket_setup(world, pocket, pin="4321")
+    screen = pocket.screen()
+    # PIN set: the lock screen comes first
+    assert "enter your PIN" in screen, screen
+    pocket.type("1111\n")
+    world.run(0.3)
+    assert "wrong PIN" in pocket.screen()
+    pocket.type("4321\n")
+    world.run(0.5)
+    screen = pocket.screen()
+    assert "Arne" in screen and "Browser" in screen and "Calc" in screen and "Worm" in screen, screen
+    assert "Notes" not in screen, screen
+    settings = (pocket.root / ".settings").read_text()
+    assert "calc" in settings and "cyan" in settings and "4321" not in settings
+    assert (pocket.root / "apps" / "calc.lua").exists() and not (pocket.root / "apps" / "notes.lua").exists()
+
+    # tiles: Browser, Chat, People, Calc, Timer, Worm, ... -> Calc is the 4th
+    for _ in range(3):
+        pocket.key("right")
+    pocket.key("enter")
+    world.run(0.5)
+    assert "Calc" in pocket.screen()
+    pocket.type("2+3*4\n")
+    world.run(0.3)
+    assert "14" in pocket.screen(), pocket.screen()
+    pocket.type("/0\n")
+    world.run(0.3)
+    assert "can't divide by 0" in pocket.screen(), pocket.screen()
+    pocket.key("tab")
+    world.run(0.5)
+    assert "computers around" in pocket.screen()
+
+    # store: remove Worm, the updater deletes it
+    screen = pocket.screen()
+    lines = screen.splitlines()
+    y = next(i for i, line in enumerate(lines) if "Store" in line) + 1
+    x = lines[y - 1].index("Store") + 2
+    pocket.click(x, y)
+    world.run(0.5)
+    assert "[x] Worm" in pocket.screen(), pocket.screen()
+    pocket.type("worm")
+    pocket.key("enter")
+    world.run(4)
+    assert "[ ] Worm" in pocket.screen(), pocket.screen()
+    assert not (pocket.root / "apps" / "worm.lua").exists()
+    assert not any(line.startswith("ERROR") for line in pocket.logs), pocket.logs
+
+    # after a reboot: no wizard, just the lock
+    pocket.boot()
+    world.run(5)
+    assert "enter your PIN" in pocket.screen() and "W A I S T E" not in pocket.screen()
+
+
+def test_pocket_worm_and_timer_run(world):
+    pocket = world.computer(31, width=26, height=20)
+    pocket.attach("back", "modem")
+    pocket_setup(world, pocket)
+    for _ in range(5):          # Worm is the 6th tile (Browser Chat People Calc Timer Worm)
+        pocket.key("right")
+    pocket.key("enter")
+    world.run(1)
+    assert "Worm" in pocket.screen(), pocket.screen()
+    world.run(10)               # runs into the wall
+    assert "game over" in pocket.screen(), pocket.screen()
+    pocket.key("tab")
+    world.run(0.5)
+    pocket.key("left")
+    pocket.key("enter")         # Timer
+    world.run(0.5)
+    pocket.key("space")
+    world.run(3.05)
+    assert "00:03" in pocket.screen(), pocket.screen()
+    pocket.key("tab")
+    world.run(0.5)
+    assert pocket.on and "computers around" in pocket.screen()
+
+
+# websites
+
+def test_website_with_lua_page_over_the_internet(world):
+    net = internet(world)
+    web = world.computer(13, width=51, height=19)
+    web.attach("back", "modem", {"net": "b2"})
+    (web.root / ".settings").write_text('{["waiste.web.domain"]="shop.waiste",}')
+    install(world, web, "WEBSV")
+    dns = net["dns"]
+    dns.key("enter")                      # "+ add a domain"
+    world.run(0.5)
+    dns.type("shop.waiste\n")
+    world.run(0.5)
+    dns.type("100.2.0.1\n")
+    world.run(30)
+    assert "shop.waiste" in web.screen(), web.screen()
+    fetch = (
+        'local browser = require("browser")\n'
+        'local body, err = browser.fetch("shop.waiste/guestbook", { name = "%s", text = "hi [x]" })\n'
+        'print("page " .. tostring(body and body:match("%%- ([^\\n]*hi[^\\n]*)")) .. " " .. tostring(err))\n'
+        'local home, err2 = browser.fetch("shop.waiste/")\n'
+        'print("home " .. tostring(home and home:match("!title ([^\\n]+)")) .. " " .. tostring(err2))\n'
+        'local missing = browser.fetch("shop.waiste/nope")\n'
+        'print("missing " .. tostring(missing and missing:match("# ([^\\n]+)")))\n'
+    )
+    # a friend on the internet (ender/wireless modem, no router)
+    run_client(world, net["friend"], 'rednet.open("top")\n' + fetch % "Bob")
+    logs = net["friend"].logs
+    assert "page Bob: hi (x) nil" in logs, logs[-6:]          # markup from visitors is escaped
+    assert "missing Not found" in logs, logs[-6:]
+    assert "home shop.waiste nil" in logs, logs[-6:]
+    # someone in the central base: through their router and the internet
+    lan = world.computer(5)
+    lan.attach("back", "modem", {"net": "core"})
+    shutil.copytree(world.github_root, lan.root, dirs_exist_ok=True)
+    run_client(world, lan, 'rednet.open("back")\n' + fetch % "Cleo")
+    assert "page Bob: hi (x) nil" in lan.logs, lan.logs[-6:]   # first guestbook line; Cleo's is counted below
+    assert (web.root / "www-data" / "guestbook.txt").read_text().count("hi (x)") == 2
+    # someone in the shop's own base: straight over the cable
+    neighbour = world.computer(14)
+    neighbour.attach("back", "modem", {"net": "b2"})
+    shutil.copytree(world.github_root, neighbour.root, dirs_exist_ok=True)
+    run_client(world, neighbour, 'rednet.open("back")\n' + fetch % "Dan")
+    assert "missing Not found" in neighbour.logs, neighbour.logs[-6:]
+    assert (web.root / "www-data" / "guestbook.txt").read_text().count("hi (x)") == 3
+    assert "#20 /guestbook 200 (form)" in web.screen(), web.screen()
+
+
+def test_pocket_browser_shows_a_site(world):
+    net = internet(world)
+    web = world.computer(13, width=51, height=19)
+    web.attach("back", "modem", {"net": "b2"})
+    (web.root / ".settings").write_text('{["waiste.web.domain"]="shop.waiste",}')
+    install(world, web, "WEBSV")
+    net["dns"].key("enter")
+    world.run(0.5)
+    net["dns"].type("shop.waiste\n")
+    world.run(0.5)
+    net["dns"].type("100.2.0.1\n")
+    world.run(30)
+    pocket = world.computer(32, width=26, height=20)
+    pocket.attach("back", "modem")            # ender modem: on the internet
+    pocket_setup(world, pocket)
+    pocket.key("enter")                       # Browser is the first tile
+    world.run(8)
+    assert "shop.waiste" in pocket.screen(), pocket.screen()   # home page lists the domains
+    pocket.key("l")
+    world.run(0.3)
+    pocket.type("shop.waiste/guestbook\n")
+    world.run(8)
+    screen = pocket.screen()
+    assert "Guestbook" in screen and "nobody signed yet" in screen and "Sign" in screen, screen
+    out = Path(__file__).resolve().parent / "out"
+    out.mkdir(exist_ok=True)
+    rows, pal = pocket.lua.globals()["__screenCells"](pocket.native)
+    from render import render_monitor
+    render_monitor([tuple(rows[i + 1][j + 1] for j in range(3)) for i in range(len(rows))], [pal[i + 1] for i in range(16)], out / "pocket-browser.png")
+
+
+def test_status_board_shows_the_network(world):
+    net = internet(world)
+    board = world.computer(15)
+    board.attach("back", "modem", {"net": "b2"})
+    board.attach("monitor_0", "monitor", (164, 81))
+    install(world, board, "STATS")
+    # some traffic through the router: a friend asks DNS (via the central router) a few times
+    run_client(world, net["friend"],
+        'local rpc = require("rpc")\nrednet.open("top")\n'
+        'for i = 1, 5 do rpc.call("waiste_dns", "dns", "list", {}) sleep(20) end\n')
+    world.run(200)
+    assert board.on and not any(line.startswith("ERROR") for line in board.logs), board.logs
+    text = "\n".join(row[0] for row in board.monitor_cells()[0])
+    for word in ("BASES", "DHCP", "DNS", "PACKETS/MIN", "DROPPED/MIN"):
+        assert word in text, word
+    out = Path(__file__).resolve().parent / "out"
+    out.mkdir(exist_ok=True)
+    render_png(board, out / "status-network.png")
+    # DNS goes away: the tile turns DOWN and an event says so
+    net["dns"].on = False
+    world.run(150)
+    text = "\n".join(row[0] for row in board.monitor_cells()[0])
+    assert "DNS doesn't answer" in text, text
+    assert "relayed" in text and " 0 relayed" not in text, text   # the board's own checks went through the router
+    render_png(board, out / "status-network-dns-down.png")

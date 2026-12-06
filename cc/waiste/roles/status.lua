@@ -1,6 +1,10 @@
 -- status board on an advanced monitor: every waiste computer, db load chart, events, clock
--- listens to the status broadcasts the waiste runtime sends from every computer with a modem
+-- listens to the status broadcasts the waiste runtime sends from every computer with a modem.
+-- with a router on the cable it also shows the network: bases, router traffic, dropped packets
+-- and whether DHCP and DNS answer. routers never pass status broadcasts on, so a board only sees
+-- the router of its own base; bases and DHCP/DNS are asked over the internet
 local config = require("config")
+local rpc = require("rpc")
 local clock = require("clock")
 local net = require("net")
 local pixel = require("pixel")
@@ -34,6 +38,10 @@ local ink = {}
 local services = {}
 local events = {}
 local load = {}           -- db requests per minute, oldest first
+local traffic = {}        -- router packets per minute (in + out), oldest first
+local dropped = {}        -- dropped router packets per minute
+local lastRouter          -- totals at the last sample, to make the per minute numbers
+local network = { checked = false }   -- bases, dhcp, dns: from the central servers
 local latest              -- newest manifest version on github
 local started = clock.nowMs()
 local W, H
@@ -97,6 +105,20 @@ local function dbLoad()
     end
   end
   return any and total or nil
+end
+
+-- totals of every router on this cable
+local function routerTotals()
+  local t = { packets = 0, dropped = 0, any = false }
+  for _, s in pairs(services) do
+    local r = type(s.packet.info) == "table" and s.packet.info.router
+    if not s.offline and s.packet.code == "ROUTR" and type(r) == "table" then
+      t.any = true
+      t.packets = t.packets + (tonumber(r.inbound) or 0) + (tonumber(r.outbound) or 0) + (tonumber(r.relayed) or 0)
+      t.dropped = t.dropped + (tonumber(r.dropped) or 0)
+    end
+  end
+  return t
 end
 
 local function sortedServices()
@@ -286,14 +308,33 @@ local function drawTiles(y, list, scale)
   end
   local db = dbTotals()
   local dash = "-"
-  local tiles = {
-    { "ONLINE", ("%d/%d"):format(online, #list), online == #list and ink.accent or ink.warn },
-    { "DB ROWS", db.any and tostring(db.rows) or dash, ink.text },
-    { "REQUESTS/MIN", db.any and tostring(db.perMinute) or dash, ink.text },
-    { "TABLES", db.any and tostring(db.tables) or dash, ink.text },
-    { "DB FREE", db.free and (math.floor(db.free / 1024) .. "K") or dash, ink.text },
-    { "ERRORS", tostring(errors), errors > 0 and ink.danger or ink.accent },
-  }
+  local tiles
+  if network.checked or routerTotals().any then
+    -- most important first: on a narrow monitor the last tiles drop off
+    local function health(ok) if ok == nil then return dash, ink.dim end return ok and "OK" or "DOWN", ok and ink.accent or ink.danger end
+    local dhcpText, dhcpInk = health(network.dhcp)
+    local dnsText, dnsInk = health(network.dns)
+    tiles = {
+      { "ONLINE", ("%d/%d"):format(online, #list), online == #list and ink.accent or ink.warn },
+      { "ERRORS", tostring(errors), errors > 0 and ink.danger or ink.accent },
+      { "BASES", network.bases and tostring(network.bases) or dash, ink.text },
+      { "DHCP", dhcpText, dhcpInk },
+      { "DNS", dnsText, dnsInk },
+      { "PACKETS/MIN", traffic[#traffic] and tostring(traffic[#traffic]) or dash, ink.text },
+      { "DROPPED/MIN", dropped[#dropped] and tostring(dropped[#dropped]) or dash, (dropped[#dropped] or 0) > 0 and ink.warn or ink.text },
+      { "DB ROWS", db.any and tostring(db.rows) or dash, ink.text },
+      { "REQUESTS/MIN", db.any and tostring(db.perMinute) or dash, ink.text },
+    }
+  else
+    tiles = {
+      { "ONLINE", ("%d/%d"):format(online, #list), online == #list and ink.accent or ink.warn },
+      { "DB ROWS", db.any and tostring(db.rows) or dash, ink.text },
+      { "REQUESTS/MIN", db.any and tostring(db.perMinute) or dash, ink.text },
+      { "TABLES", db.any and tostring(db.tables) or dash, ink.text },
+      { "DB FREE", db.free and (math.floor(db.free / 1024) .. "K") or dash, ink.text },
+      { "ERRORS", tostring(errors), errors > 0 and ink.danger or ink.accent },
+    }
+  end
   local valueRows = scale == 2 and 5 or 3
   local h = valueRows + 2
   local gap = 2
@@ -315,25 +356,45 @@ local function drawTiles(y, list, scale)
   return h
 end
 
+-- the chart shows db requests, or router traffic when there's a router. with both it switches
+-- every 15 seconds
+local function chartData()
+  local routers = #traffic > 0 or routerTotals().any
+  local db = #load > 0
+  if routers and (not db or math.floor(clock.nowMs() / 15000) % 2 == 1) then
+    return traffic, "ROUTER PACKETS / MIN", dropped
+  end
+  return load, "DB REQUESTS / MIN"
+end
+
 local function drawChart(x, y, w, h)
-  local now = load[#load]
+  local series, title, extra = chartData()
+  local now = series[#series]
   local max = 0
-  for _, v in ipairs(load) do if v > max then max = v end end
+  for _, v in ipairs(series) do if v > max then max = v end end
   local right = "no data yet, one bar per minute"
   if now then right = ("now %d  max %d"):format(now, max) end
-  sectionTitle(x, y, w, "DB REQUESTS / MIN", right)
+  if extra and extra[#extra] then right = ("dropped %d  "):format(extra[#extra]) .. right end
+  sectionTitle(x, y, w, title, right)
   max = math.max(max, 1)
   local rows = h - 1
   if rows < 1 then return end
   local c = pixel.canvas(w * 2, rows * 3)
   pixel.clear(c, ink.bg)
   local barW = math.max(1, math.floor(c.w / CONFIG.samples))
-  local count = math.min(#load, math.floor(c.w / barW))
+  local count = math.min(#series, math.floor(c.w / barW))
   for i = 1, count do
-    local value = load[#load - count + i]
+    local value = series[#series - count + i]
     local barH = math.floor(value / max * (c.h - 1) + 0.5)
     local bx = c.w - (count - i + 1) * barW
-    pixel.rect(c, bx, c.h - 1 - barH, math.max(1, barW - (barW > 2 and 1 or 0)), barH, ink.accent)
+    local bw = math.max(1, barW - (barW > 2 and 1 or 0))
+    pixel.rect(c, bx, c.h - 1 - barH, bw, barH, ink.accent)
+    -- dropped packets on top of the bar, in red
+    local d = extra and extra[#extra - count + i]
+    if d and d > 0 then
+      local dh = math.max(1, math.floor(d / max * (c.h - 1) + 0.5))
+      pixel.rect(c, bx, c.h - 1 - dh, bw, dh, ink.danger)
+    end
   end
   pixel.rect(c, 0, c.h - 1, c.w, 1, ink.line)
   putCanvas(c, x, y + 1)
@@ -407,14 +468,46 @@ local function listen()
   end
 end
 
+local function push(series, value)
+  series[#series + 1] = value
+  while #series > CONFIG.samples do table.remove(series, 1) end
+end
+
 local function sampler()
   while true do
     sleep(CONFIG.sampleSeconds)
     local value = dbLoad()
-    if value then
-      load[#load + 1] = value
-      while #load > CONFIG.samples do table.remove(load, 1) end
+    if value then push(load, value) end
+    local r = routerTotals()
+    if r.any then
+      -- a router restart sets its counters back to 0: count from there
+      if lastRouter and r.packets >= lastRouter.packets and r.dropped >= lastRouter.dropped then
+        push(traffic, r.packets - lastRouter.packets)
+        push(dropped, r.dropped - lastRouter.dropped)
+      end
+      lastRouter = r
+    else
+      lastRouter = nil
     end
+  end
+end
+
+-- bases and whether DHCP and DNS answer, once a minute
+local function networkLoop()
+  sleep(5)
+  while true do
+    local hosts = rpc.call(net.DHCP, "dhcp", "list", {}, 5)
+    local names = rpc.call(net.DNS, "dns", "list", {}, 5)
+    local any = hosts ~= nil or names ~= nil or routerTotals().any
+    if any then
+      local wasDhcp, wasDns = network.dhcp, network.dns
+      network.checked = true
+      network.dhcp, network.dns = hosts ~= nil, names ~= nil
+      network.bases = hosts and type(hosts.bases) == "table" and #hosts.bases or network.bases
+      if wasDhcp ~= nil and wasDhcp ~= network.dhcp then addEvent("DHCP " .. (network.dhcp and "answers again" or "doesn't answer"), network.dhcp and "ok" or "err") end
+      if wasDns ~= nil and wasDns ~= network.dns then addEvent("DNS " .. (network.dns and "answers again" or "doesn't answer"), network.dns and "ok" or "err") end
+    end
+    sleep(60)
   end
 end
 
@@ -458,4 +551,4 @@ monitor.setBackgroundColour(THEME.bg.colour)
 monitor.clear()
 addEvent("status board started", "ok")
 if waiste then waiste.log(("status board on a %dx%d monitor"):format(W, H)) end
-parallel.waitForAny(listen, sampler, manifestLoop, drawLoop, resizeLoop)
+parallel.waitForAny(listen, sampler, manifestLoop, networkLoop, drawLoop, resizeLoop)

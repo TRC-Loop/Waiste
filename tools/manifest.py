@@ -38,6 +38,14 @@ def build(commit: str | None = None) -> str:
             if key not in role:
                 sys.exit(f"role {code} has no {key}")
         paths += role.get("files", []) + [role["main"]]
+    apps = roles.get("apps", {})
+    for name, app in apps.items():
+        if not re.fullmatch(r"[a-z][a-z0-9]{1,15}", name):
+            sys.exit(f"app name {name!r} must be 2-16 lowercase letters/digits")
+        for key in ("title", "main"):
+            if key not in app:
+                sys.exit(f"app {name} has no {key}")
+        paths.append(app["main"])
 
     files = {}
     for path in sorted(set(paths)):
@@ -47,13 +55,13 @@ def build(commit: str | None = None) -> str:
         files[path] = content_hash(f.read_bytes())
 
     unused = sorted(
-        str(p.relative_to(CC)) for p in (CC / "waiste").rglob("*.lua") if str(p.relative_to(CC)) not in files
+        str(p.relative_to(CC)) for folder in ("waiste", "apps") for p in (CC / folder).rglob("*.lua") if str(p.relative_to(CC)) not in files
     )
     if unused:
         sys.exit("files not used by any role: " + ", ".join(unused))
 
     version = content_hash("\n".join(f"{p}={h}" for p, h in files.items()).encode()).split("-")[0]
-    manifest = {"version": version, "core": roles["core"], "roles": roles["roles"], "files": files}
+    manifest = {"version": version, "core": roles["core"], "roles": roles["roles"], "apps": apps, "files": files}
     if commit:
         if not re.fullmatch(r"[0-9a-f]{40}", commit):
             sys.exit(f"--commit needs a full commit id, got {commit!r}")

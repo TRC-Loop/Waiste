@@ -98,6 +98,11 @@ function M.filesFor(manifest, code)
     for _, path in ipairs(role.files or {}) do add(path) end
     add(role.main)
   end
+  -- apps from the store (pocket OS): kept up to date like everything else
+  for name in (config.get("waiste.apps") or ""):gmatch("[^,%s]+") do
+    local app = manifest.apps and manifest.apps[name]
+    if app then add(app.main) end
+  end
   return list
 end
 

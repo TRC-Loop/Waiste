@@ -294,6 +294,7 @@ function screens.home()
       { text = "Network", right = n .. "/" .. total, action = function() ui.push(screens.network()) end },
       { text = "Database", right = count("DBSRV") > 0 and "online" or "offline", action = function() launch("dbapp.lua") end },
       { text = "Companies", action = function() launch("dbapp.lua", "waiste", "companies", "name!,owner,industry,location,contact,notes") end },
+      { text = "Browser", right = "websites", action = function() ui.suspend(function() require("browser").run("home") end) end },
       { text = "Pictures", right = tostring(count("IMAGE")), action = frames },
       { text = "Sirens", right = tostring(count("SIREN")), action = function() ui.push(screens.network("SIREN", "Sirens")) end },
       { text = "Shell", right = "exit returns", action = function()

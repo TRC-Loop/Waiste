@@ -19,7 +19,7 @@ local NATIVE = { 0xF0F0F0, 0xF2B233, 0xE57FD8, 0x99B2F2, 0xDEDE6C, 0x7FCC19, 0xF
   0x999999, 0x4C99B2, 0xB266E5, 0x3366CC, 0x7F664C, 0x57A64E, 0xCC4C4C, 0x111111 }
 
 keys = {
-  enter = 28, backspace = 14, up = 200, down = 208, left = 203, right = 205, pageUp = 201, pageDown = 209,
+  enter = 28, backspace = 14, tab = 15, space = 57, numPadEnter = 156, home = 199, ["end"] = 207, up = 200, down = 208, left = 203, right = 205, pageUp = 201, pageDown = 209,
   a = 30, b = 48, c = 46, d = 32, e = 18, f = 33, g = 34, h = 35, i = 23, j = 36, k = 37, l = 38, m = 50,
   n = 49, o = 24, p = 25, q = 16, r = 19, s = 31, t = 20, u = 22, v = 47, w = 17, x = 45, y = 21, z = 44,
 }

@@ -90,7 +90,8 @@ local function setup()
     return
   end
   config.set("waiste.role", code)
-  if list.roles[code].interactive and not config.get("waiste.user") then askUser() end
+  -- the pocket OS asks in its own welcome wizard
+  if list.roles[code].interactive and not list.roles[code].wizard and not config.get("waiste.user") then askUser() end
   if not os.getComputerLabel() then os.setComputerLabel(("%s-%d"):format(list.roles[code].name, os.getComputerID())) end
 end
 
@@ -106,6 +107,17 @@ local function syncAll()
 end
 
 local syncing = false
+
+-- installs/removes store apps now (after waiste.apps changed). returns changed files or nil, err
+function api.installApps()
+  while syncing do sleep(0.5) end
+  syncing = true
+  local ok, changed, result = pcall(update.sync, code)
+  syncing = false
+  if not ok then return nil, changed end
+  if changed ~= nil then manifest = result end
+  return changed, (changed == nil) and result or nil
+end
 
 local function checkUpdate()
   if syncing then return end   -- "update all" during the timed check: one at a time

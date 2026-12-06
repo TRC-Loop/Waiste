@@ -37,6 +37,13 @@ M.DEFS = {
   ["waiste.address"] = { type = "string", description = "this computer's address from the DHCP server, e.g. 10.2.0.5 (set automatically)" },
   ["waiste.router.base"] = { type = "number", description = "base number from the central DHCP server (set automatically)" },
   ["waiste.db.name"] = { type = "string", description = "DNS name of the WaisteDB to use, e.g. shop.waiste. empty: the one on this network" },
+  ["waiste.web.domain"] = { type = "string", description = "the web server's domain, e.g. shop.waiste. add it on the DNS server too" },
+  ["waiste.web.root"] = { type = "string", default = "/www", description = "folder with the web server's pages" },
+  ["waiste.apps"] = { type = "string", description = "store apps installed on this pocket, e.g. calc,notes" },
+  ["waiste.pocket.accent"] = { type = "string", description = "pocket OS colour, e.g. lime" },
+  ["waiste.pocket.pin"] = { type = "string", description = "pocket OS lock (salted, set it in Settings)" },
+  ["waiste.pocket.setup"] = { type = "boolean", description = "the pocket OS welcome wizard is done" },
+  ["waiste.pocket.modem"] = { type = "string", description = "ender or wireless, the modem in this pocket computer" },
   ["waiste.beep.mode"] = { type = "string", default = "note", description = "note or sine" },
 }
 

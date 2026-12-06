@@ -5,6 +5,7 @@
 --     subtitle = "type to filter",          -- optional
 --     items = { { label = "DBSRV", detail = "WaisteDB server", value = "DBSRV", colour = colours.lime } },
 --     cancel = true,                        -- backspace on an empty filter returns nil
+--     accent = colours.cyan,                -- optional, else picker.accent, else lime
 --   })
 --
 -- subtitle and items can also be functions: they are called on every redraw, so the list stays
@@ -14,10 +15,11 @@
 -- typing filters the list by label and detail.
 local M = {}
 
-local function palette()
+local function palette(accent)
   if term.isColour() then
-    return { head = colours.lime, headText = colours.black, text = colours.white, dim = colours.lightGrey,
-      pick = colours.lime, pickText = colours.black, track = colours.grey, thumb = colours.lime, bg = colours.black }
+    accent = accent or colours.lime
+    return { head = accent, headText = colours.black, text = colours.white, dim = colours.lightGrey,
+      pick = accent, pickText = colours.black, track = colours.grey, thumb = accent, bg = colours.black }
   end
   return { head = colours.white, headText = colours.black, text = colours.white, dim = colours.lightGrey,
     pick = colours.white, pickText = colours.black, track = colours.grey, thumb = colours.white, bg = colours.black }
@@ -38,7 +40,7 @@ local function matches(item, filter)
 end
 
 function M.choose(opts)
-  local p = palette()
+  local p = palette(opts.accent or M.accent)
   local function current(v) if type(v) == "function" then return v() end return v end
   local items = current(opts.items)
   local filter, selected, scroll = "", 1, 0

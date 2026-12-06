@@ -10,8 +10,9 @@ How the computers talk to each other: local networks (LAN), the internet over en
 | Static addresses from the central address server (`DHCPS`) | works |
 | DNS server with domains (`DNSRV`) | works |
 | WaisteDB by DNS name (a friend's DB) | works |
-| Routing between bases (LAN to LAN) | planned |
-| Websites | planned |
+| Websites (`WEBSV`) and browsers (pocket OS, TRMNL) between bases | works |
+| Network tiles on the status board | works |
+| Routing between bases for any protocol (LAN to LAN) | planned |
 
 ## The basics: what CC modems can and can't do
 
@@ -179,9 +180,19 @@ For the DB app on a computer: `set waiste.db.name shop.waiste`.
 
 Limits, honestly: DHCP and DNS answers over the internet can be faked like everything on ender modems, and anyone can claim any computer id when asking for an address. Fine among friends, not a security boundary.
 
-## Websites (planned)
+## Websites
 
-Comes after DNS: a web server role that serves pages from a folder, and a browser in TRMNL, all over the router's port forwarding.
+Setup and the page format: [README, Websites](../README.md#websites-waiste). How a page gets to a browser:
+
+- **Same base:** the browser finds the web server on the cable by its domain and asks it directly.
+- **Another base:** the browser asks its own router (`waiste_router`), which sends the request over the internet to the router of the web server's base. That router forwards it to the LAN computer hosting `waiste_http` under that domain, and the answer goes back the same way. The firewall lets the answer in because the router sent the request itself.
+- **On the internet** (a pocket with an ender modem, no router): the browser sends straight to the router of the web server's base.
+
+The domain's address on the DNS server must be the router's public address `100.N.0.1`, not the web server's `10.N.0.H`: computers outside the base can't reach a LAN address.
+
+## Status board: network
+
+With a router on its cable, the status board (`STATS`) shows network tiles: bases (from DHCP), whether DHCP and DNS answer, router packets and dropped packets per minute, and a chart of router packets (dropped in red) that takes turns with the DB chart. Routers never pass status broadcasts on, so a board sees only its own base's computers and router; bases and DHCP/DNS health are asked over the internet once a minute. If DHCP or DNS stops answering, an event says so.
 
 ## Troubleshooting
 

@@ -20,29 +20,36 @@ local function find(protocol, host, fresh)
   return id
 end
 
+-- one request to a known computer. returns data, or nil and an error (and true if it timed out)
+function M.callId(id, protocol, op, fields, timeout)
+  if not rednet.isOpen() then return nil, "no modem" end
+  counter = counter + 1
+  local msg = {}
+  for k, v in pairs(fields or {}) do msg[k] = v end
+  msg.op = op
+  msg.reqId = ("%d-%d-%d"):format(os.getComputerID(), os.epoch("utc") % 1000000, counter)
+  rednet.send(id, msg, protocol)
+  local timer = os.startTimer(timeout or 8)
+  while true do
+    local event, a, b, c = os.pullEvent()
+    -- b.ok: an answer, not our own request (a server asking itself gets that too)
+    if event == "rednet_message" and a == id and c == protocol and type(b) == "table" and b.reqId == msg.reqId and b.ok ~= nil then
+      os.cancelTimer(timer)
+      if b.ok then return b.data end
+      return nil, b.err
+    elseif event == "timer" and a == timer then
+      return nil, "no answer from #" .. id, true
+    end
+  end
+end
+
 function M.call(protocol, host, op, fields, timeout)
   if not rednet.isOpen() then return nil, "no modem" end
   for attempt = 1, 2 do
     local id = find(protocol, host, attempt == 2)
     if not id then return nil, ("no %s server found"):format(host) end
-    counter = counter + 1
-    local msg = {}
-    for k, v in pairs(fields or {}) do msg[k] = v end
-    msg.op = op
-    msg.reqId = ("%d-%d-%d"):format(os.getComputerID(), os.epoch("utc") % 1000000, counter)
-    rednet.send(id, msg, protocol)
-    local timer = os.startTimer(timeout or 8)
-    while true do
-      local event, a, b, c = os.pullEvent()
-      -- b.ok: an answer, not our own request (a server asking itself gets that too)
-      if event == "rednet_message" and a == id and c == protocol and type(b) == "table" and b.reqId == msg.reqId and b.ok ~= nil then
-        os.cancelTimer(timer)
-        if b.ok then return b.data end
-        return nil, b.err
-      elseif event == "timer" and a == timer then
-        break
-      end
-    end
+    local data, err, timedOut = M.callId(id, protocol, op, fields, timeout)
+    if not timedOut then return data, err end
   end
   found[protocol] = nil
   return nil, ("%s server did not answer"):format(host)

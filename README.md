@@ -18,13 +18,15 @@ After the reboot it asks for the code. The DB app codes also ask for your name, 
 | `DBSRV` | WaisteDB server, data in `/data` | computer + wireless/ender modem |
 | `DBAPP` | WaisteDB app, browse and edit everything | advanced (pocket) computer + modem |
 | `COMPS` | WaisteDB app pinned to `waiste/companies` | advanced (pocket) computer + modem |
-| `STATS` | status board: every computer, DB load, events, clock | advanced computer + advanced monitor (8x6 best) + modem |
-| `DSPLY` | slideshow: WAISTE INDUSTRIES, big clock, footer | advanced computer + advanced monitor 8x6 |
+| `STATS` | status board: every computer, DB load, network (bases, router traffic, DHCP/DNS), events, clock | advanced computer + advanced monitor (8x6 best) + modem |
+| `DSPLY` | slideshow: WAISTE INDUSTRIES, big clock, footer | advanced computer + advanced monitor (any size, 4x3 or bigger looks best) |
 | `IMAGE` | picture frame: shows a picture from `images/` | advanced computer + advanced monitor (8x6 best) |
 | `ROUTR` | router + firewall between your LAN (cable) and the internet (ender modem), live traffic log | computer + wired modem + ender modem (or a `WLESS`) |
 | `WLESS` | wireless router: the ender modem of a router, placed somewhere else on the cable | computer + wired modem + ender modem |
 | `DHCPS` | central address server: a static address for every computer, stored in WaisteDB | computer + wired modem (central base) |
 | `DNSRV` | DNS server: domains are added on its screen, anyone can look them up | computer + wired modem (central base) |
+| `WEBSV` | web server: pages from `/www`, `.lua` pages run on the server (like PHP) | computer + wired modem (in a base) |
+| `POCKT` | pocket OS: welcome wizard, app grid, browser, chat, app store, PIN lock | advanced pocket computer + ender modem (or wireless) |
 | `SIREN` | air raid siren | computer + speaker |
 | `BEEPS` | beep on start and on redstone pulses | computer + speaker |
 
@@ -117,6 +119,47 @@ Ender modems are public: everyone on the server can read and fake everything sen
 
 Every computer gets a static address from the central address server (`DHCPS`), e.g. `10.2.0.5`, and the DNS server (`DNSRV`) turns names like `shop.waiste` into addresses. `waiste` in the shell shows a computer's address. Setup of the central servers, the address plan and the security notes: [docs/network.md](docs/network.md).
 
+## Pocket OS (`POCKT`)
+
+Put an **ender modem** in an **advanced pocket computer** (craft them together) and install `POCKT`. An ender modem works at any distance and in every dimension. A wireless modem works too, but only reaches about 64 blocks (more when high up). A normal (grey) pocket computer runs it without colours and without touch.
+
+The first start runs a welcome wizard: your name, your colour, which modem it has, an optional PIN and the apps you want. Everything can be changed later in Settings, which can also run the wizard again.
+
+- **Home:** a grid of apps, tap one or use the arrows and enter. Tab or the red x closes an app.
+- **Browser:** websites (see below). `l` opens the address bar.
+- **Chat:** public chat with everyone in range. It's sent over the modem, so anyone can read it.
+- **People:** which Waiste computers are in range.
+- **Store:** apps from this repo, kept up to date like everything else: Calc, Notes, Timer, Worm.
+- **Lock:** with a PIN, the pocket starts locked and ctrl+t is ignored on the lock screen. It keeps friends out, not admins or someone who holds ctrl+t while it boots: CC has no real security on the computer itself.
+
+**Apps** are lua files in `/apps`. Your own go there too (`edit /apps/mine.lua`) and show up on the home screen. An app gets a global `app` with `app.bar(title)` (top bar with the x), `app.isClose(event, ...)`, `app.accent`, `app.data(file)` (a path in `/appdata`) and `app.message(title, text)`. Store apps live in `cc/apps/` and `apps` in `cc/roles.json`. Apps are code with full access to the pocket, so the store only offers apps from this repo (reviewed by pull request), never from websites.
+
+## Websites (`WEBSV`)
+
+A web server in any base serves pages to every browser: the pocket OS, TRMNL (**Browser**) and anyone on the internet. Pages are not HTML: CC computers can't run a real browser engine, so pages are written in a small text format (WML) and can't contain scripts. A site can't run code on a visitor's computer.
+
+Set it up:
+
+1. On a computer with a wired modem on the base's cable: `set waiste.web.domain shop.waiste`, then install `WEBSV`. The first start creates an example site in `/www` (home, about, a guestbook).
+2. On the DNS server: **+ add a domain**, `shop.waiste`, and the base router's public address (`100.N.0.1`, shown on the router's screen).
+3. Open `shop.waiste` in a browser. Edit the pages with `edit /www/index.wml`.
+
+WML, one thing per line:
+
+```
+!title My shop          tab title
+# Big heading
+## Small heading
+Normal text, with {lime}colours{/} and [links](/about) or [other sites](bank.waiste/).
+- a list item
+> a quote
+---
+[input name: Your name]
+[button Send -> /order]
+```
+
+**Server-side Lua (like PHP):** a page can be a `.lua` file. It runs on the web server for every visit and returns the page as WML text. It gets `request` (path, host, from), `form` (the fields a button sent), `db()` (a WaisteDB connection), `escape(text)` (makes visitor text safe to put into a page) and `clock`. The example `/www/guestbook.lua` writes the form into a file. The visitor only gets text back, so a page can't hurt the visitor. It can still break or fill up the web server, so be careful with what a form can do.
+
 ## WaisteDB
 
 The app has these features:
@@ -177,6 +220,7 @@ Every computer also broadcasts its status on `waiste_status` every 10 s, and lis
   - `manifest.json`: generated by CI, don't edit it by hand
   - `waiste/boot.lua`: runtime (code prompt, updates, restart after crashes, status broadcast)
   - `waiste/lib/`: shared libraries, `waiste/roles/`: one file per program
+  - `apps/`: pocket OS apps for the store
   - `images/`: converted pictures, generated by CI
 - `images/`: pictures for the picture frame, converted by `tools/images.py` into `cc/images/` (also done by CI)
 - `tools/manifest.py`: builds `cc/manifest.json`

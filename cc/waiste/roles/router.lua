@@ -35,7 +35,7 @@ local LOG_SIZE = 200
 local LOG_FILE = "/waiste/router.log"
 
 local myId = os.getComputerID()
-local RELAYED = { [net.DHCP] = "dhcp", [net.DNS] = "dns" }   -- protocol -> central server's hostname
+local RELAYED = { [net.DHCP] = "dhcp", [net.DNS] = "dns", [net.HTTP] = "web" }   -- protocol -> central server's hostname
 local base = config.get("waiste.router.base")
 
 -- modems
@@ -138,7 +138,7 @@ end
 -- log
 
 local log = {}
-local stats = { inbound = 0, outbound = 0, dropped = 0, limited = 0, errors = 0 }
+local stats = { inbound = 0, outbound = 0, relayed = 0, dropped = 0, limited = 0, errors = 0 }  -- relayed: LAN requests sent out for the base
 local COLOURS = { ["in"] = colours.lime, out = colours.lightBlue, drop = colours.red, info = colours.lightGrey, error = colours.orange }
 
 local function saveLog()
@@ -205,8 +205,9 @@ end
 
 local function summary()
   if not waiste then return end
-  waiste.info.summary = ("%d in, %d out, %d dropped"):format(stats.inbound, stats.outbound, stats.dropped)
-  waiste.info.router = { wan = wanName, uplink = uplinkId, lan = #lanNames, open = openText(), dropped = stats.dropped }
+  waiste.info.summary = ("%d in, %d out, %d relayed, %d dropped"):format(stats.inbound, stats.outbound, stats.relayed, stats.dropped)
+  waiste.info.router = { wan = wanName, uplink = uplinkId, lan = #lanNames, open = openText(), dropped = stats.dropped,
+    inbound = stats.inbound, outbound = stats.outbound, relayed = stats.relayed }
   waiste.info.address = base and ("10.%d.0.1"):format(base)
   waiste.info.public = base and ("100.%d.0.1"):format(base)
 end
@@ -279,7 +280,7 @@ end
 -- asks the LAN who hosts a service, the answer arrives in fromLan. sender: an internet computer
 -- waiting for the answer, nil to just refresh what we know
 local function lookup(protocol, hostname, sender)
-  local known = servers[protocol]
+  local known = servers[hostname and (protocol .. "@" .. hostname) or protocol]
   if known and (hostname == nil or hostname == known.host) and os.clock() - known.at < FRESH_SECONDS then
     if sender then answer(sender, protocol, known.host) end
     return
@@ -344,11 +345,14 @@ local function fromInternet(frame, reply)
     if type(msg) ~= "table" or msg.reqId == nil then
       return drop(("%s from #%d without reqId"):format(protocol, sender))
     end
-    local server = servers[protocol] and servers[protocol].id
+    -- web requests name their site, so one base can have several web servers
+    local host = protocol == net.HTTP and type(msg.host) == "string" and msg.host or nil
+    local known = servers[host and (protocol .. "@" .. host) or protocol]
+    local server = known and known.id
     if not server then
       -- not looked up yet (e.g. the sender got our address from DNS): ask the LAN, forward after
-      held[#held + 1] = { sender = sender, protocol = protocol, msg = msg, at = os.clock() }
-      return lookup(protocol, nil, nil)
+      held[#held + 1] = { sender = sender, protocol = protocol, host = host, msg = msg, at = os.clock() }
+      return lookup(protocol, host, nil)
     end
     forward(sender, protocol, msg, server)
   end
@@ -360,6 +364,7 @@ local function fromLan(sender, msg, protocol)
   if protocol == "dns" and type(msg) == "table" and msg.sType == "lookup response" and allowed(msg.sProtocol, msg.sHostname) then
     local before = servers[msg.sProtocol]
     servers[msg.sProtocol] = { id = sender, host = msg.sHostname, at = os.clock() }
+    if msg.sHostname then servers[msg.sProtocol .. "@" .. msg.sHostname] = servers[msg.sProtocol] end
     if not before or before.id ~= sender then add("info", ("%s is on LAN computer #%d"):format(msg.sProtocol, sender)) end
     for key, entry in pairs(asking) do
       if entry.protocol == msg.sProtocol and (entry.hostname == nil or entry.hostname == msg.sHostname) then
@@ -369,7 +374,7 @@ local function fromLan(sender, msg, protocol)
     end
     for i = #held, 1, -1 do
       local h = held[i]
-      if h.protocol == msg.sProtocol then
+      if h.protocol == msg.sProtocol and (h.host == nil or h.host == msg.sHostname) then
         table.remove(held, i)
         forward(h.sender, h.protocol, h.msg, sender)
       end
@@ -448,6 +453,7 @@ local function waitFor(name, match, timeout)
 end
 
 local central = {}   -- protocol -> { id or false, at }: the server on this cable (central base only)
+local callInternet
 
 -- sends a request to the central DHCP / DNS server: on this cable if it's here, else over the
 -- internet to the central router. returns the reply table, or nil and an error
@@ -470,7 +476,14 @@ local function callCentral(protocol, fields)
     if not e then central[protocol] = nil return nil, host .. " server did not answer" end
     return e[3]
   end
-  local server = wanServers[protocol]
+  return callInternet(protocol, nil, msg)
+end
+
+-- a request to a computer on the internet (server nil: find the central server by its hostname)
+callInternet = function(protocol, server, msg)
+  local host = RELAYED[protocol]
+  local ours = msg.reqId
+  server = server or wanServers[protocol]
   if not server then
     wanLookups[protocol] = true
     wanSend(BROADCAST, "dns", { sType = "lookup", sProtocol = protocol, sHostname = host })
@@ -480,13 +493,14 @@ local function callCentral(protocol, fields)
     server = e[3]
     wanServers[protocol] = server
   end
+  local fixed = msg.to ~= nil
   outbound[ours] = { server = server, protocol = protocol }
   wanSend(server, protocol, msg)
   local e = waitFor("router_wan_reply", function(e) return e[2] == ours end, 8)
   outbound[ours] = nil
   if not e then
-    wanServers[protocol] = nil
-    return nil, "central " .. host .. " server did not answer"
+    if not fixed then wanServers[protocol] = nil end
+    return nil, (fixed and ("#" .. server) or ("central " .. host .. " server")) .. " did not answer"
   end
   return e[3]
 end
@@ -518,22 +532,52 @@ end
 local function relayLoop()
   rednet.host(net.DHCP, "relay-" .. myId)
   rednet.host(net.DNS, "relay-" .. myId)
+  rednet.host(net.ROUTER, "router-" .. myId)
   while true do
     while #relayQueue == 0 do os.pullEvent("router_relay") end
     local job = table.remove(relayQueue, 1)
+    stats.relayed = stats.relayed + 1
     local fields = copyTable(job.msg)
     local reply, err
     if job.protocol == net.DHCP and fields.op == "lease" then
       fields.base = base
       if not base then err = "the router has no base number yet" end
     end
-    if not err then reply, err = callCentral(job.protocol, fields) end
+    if not err then
+      if job.protocol == net.HTTP then
+        -- a browser on our LAN opens a site in another base
+        local to = tonumber(fields.to)
+        if not to then
+          err = "no target"
+        elseif to == myId then
+          -- our own public address: the site is on our LAN
+          local server = rednet.lookup(net.HTTP, fields.host)
+          if server then
+            counter = counter + 1
+            fields.reqId = ("o%d-%d"):format(myId, counter)
+            rednet.send(server, fields, net.HTTP)
+            local e = waitFor("rednet_message", function(e)
+              return e[2] == server and e[4] == net.HTTP and type(e[3]) == "table" and e[3].reqId == fields.reqId
+            end, 8)
+            if e then reply = e[3] else err = "web server did not answer" end
+          else
+            err = "no web server for " .. tostring(fields.host)
+          end
+        else
+          counter = counter + 1
+          fields.reqId = ("o%d-%d"):format(myId, counter)
+          reply, err = callInternet(net.HTTP, to, fields)
+        end
+      else
+        reply, err = callCentral(job.protocol, fields)
+      end
+    end
     reply = reply and copyTable(reply) or { ok = false, err = err }
     reply.reqId = job.msg.reqId
     rednet.send(job.sender, reply, job.protocol)
     local what = RELAYED[job.protocol] .. " " .. tostring(fields.op)
     if reply.ok then
-      local result = type(reply.data) == "table" and (reply.data.address or reply.data.name) or "ok"
+      local result = type(reply.data) == "table" and (reply.data.address or reply.data.name or (fields.host and (fields.host .. tostring(fields.path or "")))) or "ok"
       add("info", ("#%d %s: %s"):format(job.sender, what, tostring(result)))
     else
       stats.errors = stats.errors + 1
