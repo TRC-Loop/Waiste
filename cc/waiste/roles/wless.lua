@@ -15,10 +15,10 @@ local lanNames, wireless = net.modems()
 local wanName = wireless[1]
 local wan = wanName and peripheral.wrap(wanName)
 if not wan then
-  error("no ender modem: the wireless router (WLESS) is the computer that holds the router's ender modem. if this computer is the router, run 'waiste code' and pick ROUTR. " .. "an ender modem must sit directly on a side of this computer, not on a cable or a wired modem block. this computer sees: " .. net.describePeripherals(), 0)
+  error("no ender modem. this computer is set to WLESS, the wireless router: the computer that holds a router's ender modem. wrong program? run 'waiste code' and pick the right one. " .. "an ender modem must sit directly on a side of this computer, not on a cable or a wired modem block. computer " .. net.describePeripherals(), 0)
 end
 if #lanNames == 0 then
-  error("no wired modem: the wireless router needs a cable to its router. this computer sees: " .. net.describePeripherals(), 0)
+  error("no wired modem: the wireless router needs a cable to its router. computer " .. net.describePeripherals(), 0)
 end
 
 rednet.close(wanName)

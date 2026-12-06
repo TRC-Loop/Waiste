@@ -38,7 +38,7 @@ local lanNames, wireless = net.modems()
 local wanName = wireless[1]
 local wan = wanName and peripheral.wrap(wanName)
 if #lanNames == 0 then
-  error("no wired modem: the router needs one for the LAN side. this computer sees: " .. net.describePeripherals(), 0)
+  error("no wired modem: the router needs one for the LAN side. computer " .. net.describePeripherals(), 0)
 end
 for _, name in ipairs(lanNames) do
   if not rednet.isOpen(name) then rednet.open(name) end
@@ -74,7 +74,7 @@ local function chooseUplink()
     print("Put an ender modem directly on this computer, or set up a computer with the code WLESS (wireless router) on the same cable, with an ender modem directly on it.")
     print("")
     term.setTextColour(colours.lightGrey)
-    print("This computer sees: " .. net.describePeripherals())
+    print("Computer " .. net.describePeripherals())
     term.setTextColour(colours.white)
     print("")
     print("Looking again in 10 seconds...")

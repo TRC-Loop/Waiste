@@ -848,7 +848,7 @@ def test_wireless_router_says_what_it_sees(world):
     antenna.attach("monitor_0", "monitor", (20, 10))
     install(world, antenna, "WLESS")
     screen = " ".join(antenna.screen().split())
-    assert "no ender modem" in screen and "back: wired modem" in screen and "monitor_0: monitor" in screen, screen
+    assert "no ender modem" in screen and "#3 sees: back: wired modem" in screen and "on the cables: 1 monitor" in screen, screen
 
 
 def test_router_forwards_an_exposed_service(world):

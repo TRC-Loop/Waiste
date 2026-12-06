@@ -33,20 +33,33 @@ function M.modems()
   return wired, wireless
 end
 
--- what this computer sees, for error messages: "top: ender/wireless modem, back: wired modem"
+-- what this computer sees, for error messages: its sides, then what's on the cables summed up
+-- "#12 sees: back: wired modem, top: computer, on the cables: 6 computers, 1 monitor"
 function M.describePeripherals()
   local names = peripheral.getNames()
   table.sort(names)
-  local parts = {}
+  local sides, remote, order = {}, {}, {}
+  local SIDES = { top = true, bottom = true, left = true, right = true, front = true, back = true }
   for _, name in ipairs(names) do
     local kind = peripheral.getType(name) or "?"
     if kind == "modem" then
       local m = peripheral.wrap(name)
       kind = (m.isWireless and m.isWireless()) and "ender/wireless modem" or "wired modem"
     end
-    parts[#parts + 1] = name .. ": " .. kind
+    if SIDES[name] then
+      sides[#sides + 1] = name .. ": " .. kind
+    else
+      if not remote[kind] then remote[kind] = 0 order[#order + 1] = kind end
+      remote[kind] = remote[kind] + 1
+    end
   end
-  return #parts > 0 and table.concat(parts, ", ") or "nothing"
+  local text = ("#%d sees: %s"):format(os.getComputerID(), #sides > 0 and table.concat(sides, ", ") or "nothing on its sides")
+  if #order > 0 then
+    local parts = {}
+    for _, kind in ipairs(order) do parts[#parts + 1] = ("%d %s%s"):format(remote[kind], kind, remote[kind] == 1 and "" or "s") end
+    text = text .. ", on the cables: " .. table.concat(parts, ", ")
+  end
+  return text
 end
 
 return M
