@@ -6,7 +6,7 @@ local picker = require("picker")
 local pixel = require("pixel")
 local update = require("update")
 
-local CACHE = "/waiste/images"
+local REFRESH = 300   -- seconds between checks for a changed picture
 local YIELD_ROWS = 20
 
 local monitor, monitorName = require("monitor").get("waiste.image.monitor", "the picture frame")
@@ -23,48 +23,20 @@ local function fetch(path)
   return body
 end
 
-local function readFile(path)
-  if not fs.exists(path) then return nil end
-  local f = fs.open(path, "rb")
-  local text = f.readAll()
-  f.close()
-  return text
-end
-
-local function writeFile(path, text)
-  local f = assert(fs.open(path, "wb"))
-  f.write(text)
-  f.close()
-end
-
 local function loadIndex()
   local body, err = fetch("images/index.json")
-  if body then
-    writeFile(CACHE .. "/index.json", body)
-  else
-    body = readFile(CACHE .. "/index.json")
-    if not body then return nil, err end
-  end
+  if not body then return nil, err end
   local index = textutils.unserializeJSON(body)
   if type(index) ~= "table" then return nil, "picture list is broken" end
   return index
 end
 
--- the picture file, from the cache or github. only the current picture is kept on disk
+-- always downloaded fresh, nothing is stored on the computer
 local function loadPicture(entry)
-  local path = CACHE .. "/" .. entry.file
-  local text = readFile(path)
-  if not text or hash.of(text) ~= entry.hash then
-    local body, err = fetch("images/" .. entry.file)
-    if not body then return nil, err end
-    if hash.of(body) ~= entry.hash then return nil, "github sent an old copy, try again in a few minutes" end
-    for _, file in ipairs(fs.list(CACHE)) do
-      if file:match("%.wimg$") then fs.delete(fs.combine(CACHE, file)) end
-    end
-    writeFile(path, body)
-    text = body
-  end
-  return text
+  local body, err = fetch("images/" .. entry.file)
+  if not body then return nil, err end
+  if hash.of(body) ~= entry.hash then return nil, "github sent an old copy, try again in a few minutes" end
+  return body
 end
 
 local function parse(text)
@@ -123,29 +95,59 @@ local function fixBlocks(c, pic)
   end
 end
 
--- scales the picture to fit the screen, keeps the aspect ratio, fills the rest with its darkest colour
+local function nearestColour(pic, r, g, b)
+  local best, bestD = 1, math.huge
+  for i = 1, 16 do
+    local v = pic.palette[i]
+    local dr, dg, db = math.floor(v / 65536) - r, math.floor(v / 256) % 256 - g, v % 256 - b
+    local d = dr * dr + dg * dg + db * db
+    if d < bestD then best, bestD = i, d end
+  end
+  return HEX:sub(best, best)
+end
+
+-- scales the picture to fit the screen and keeps the aspect ratio. shrinking averages the
+-- covered pixels instead of skipping them, so thin lines and text survive as well as they can
 local function draw(target, pic)
   for i = 1, 16 do target.setPaletteColour(2 ^ (i - 1), pic.palette[i]) end
   local w, h = target.getSize()
   local c = pixel.canvas(w * 2, h * 3)
-  -- tools/images.py puts transparent parts on the brand background, use the same for the borders
-  local darkest, best = "0", math.huge
+  local background, best = "0", math.huge
   for i = 1, 16 do
     local v = distance(pic.palette[i], 0x0D1117)
-    if v < best then darkest, best = HEX:sub(i, i), v end
+    if v < best then background, best = HEX:sub(i, i), v end
   end
-  pixel.clear(c, darkest)
+  pixel.clear(c, background)
   local scale = math.min(c.w / pic.w, c.h / pic.h)
   local dw, dh = math.floor(pic.w * scale), math.floor(pic.h * scale)
   local ox, oy = math.floor((c.w - dw) / 2), math.floor((c.h - dh) / 2)
+  local rgb = {}
+  for i = 1, 16 do
+    local v = pic.palette[i]
+    rgb[HEX:sub(i, i)] = { math.floor(v / 65536), math.floor(v / 256) % 256, v % 256 }
+  end
   for y = 0, dh - 1 do
-    local row = pic.rows[math.min(pic.h, math.floor(y / scale) + 1)]
+    local y0 = math.floor(y / scale)
+    local y1 = math.max(y0 + 1, math.min(pic.h, math.floor((y + 1) / scale)))
     local line = (oy + y) * c.w + ox + 1
     for x = 0, dw - 1 do
-      local sx = math.min(pic.w, math.floor(x / scale) + 1)
-      c.px[line + x] = row:sub(sx, sx)
+      local x0 = math.floor(x / scale)
+      local x1 = math.max(x0 + 1, math.min(pic.w, math.floor((x + 1) / scale)))
+      if scale >= 1 or (x1 - x0 == 1 and y1 - y0 == 1) then
+        c.px[line + x] = pic.rows[y0 + 1]:sub(x0 + 1, x0 + 1)
+      else
+        local r, g, b, n = 0, 0, 0, 0
+        for sy = y0 + 1, y1 do
+          local row = pic.rows[sy]
+          for sx = x0 + 1, x1 do
+            local col = rgb[row:sub(sx, sx)]
+            r, g, b, n = r + col[1], g + col[2], b + col[3], n + 1
+          end
+        end
+        c.px[line + x] = nearestColour(pic, r / n, g / n, b / n)
+      end
     end
-    if y % (YIELD_ROWS * 3) == 0 then sleep(0) end
+    if y % YIELD_ROWS == 0 then sleep(0) end
   end
   fixBlocks(c, pic)
   pixel.present(target, c, 1, {})
@@ -200,46 +202,77 @@ end
 
 -- start
 
-if not fs.isDir(CACHE) then fs.makeDir(CACHE) end
 local index, err = loadIndex()
 local current = config.get("waiste.image.name")
-if index and current and byName(index, current) then
-  local pic = open(byName(index, current))
-  if pic then showOnMonitor(byName(index, current), pic) end
+local shownHash
+
+local function showCurrent()
+  local entry = index and current and byName(index, current)
+  if not entry then return end
+  local pic = open(entry)
+  if pic then
+    showOnMonitor(entry, pic)
+    shownHash = entry.hash
+  end
 end
 
-while true do
-  local items = {}
-  for _, entry in ipairs(index or {}) do
-    items[#items + 1] = {
-      label = entry.name,
-      detail = (entry.name == current and "showing  " or "") .. entry.width .. "x" .. entry.height,
-      colour = entry.name == current and colours.lime or nil,
-      value = entry,
-    }
-  end
-  items[#items + 1] = { label = "(reload list)", detail = "after uploading to images/", value = "reload" }
-  local choice = picker.choose({
-    title = "Pictures for " .. monitorName,
-    subtitle = index and (#index .. " pictures, upload more to images/ in the repo") or ("no list: " .. tostring(err)),
-    items = items,
-    empty = "no pictures yet",
-  })
-  if choice == "reload" then
-    index, err = loadIndex()
-  else
-    local options = { { label = "Show on " .. monitorName, value = "monitor" } }
-    if term.isColour() then options[#options + 1] = { label = "Preview on this computer", value = "here" } end
-    options[#options + 1] = { label = "Back", value = "back" }
-    local where = picker.choose({ title = choice.name, items = options })
-    if where ~= "back" then
-      local pic = open(choice)
-      if pic and where == "monitor" then
-        showOnMonitor(choice, pic)
-        current = choice.name
-      elseif pic then
-        preview(pic)
+-- picks up a changed picture or a new list without anyone touching the computer
+local function refreshLoop()
+  while true do
+    sleep(REFRESH)
+    local fresh = loadIndex()
+    if fresh then
+      index = fresh
+      local entry = current and byName(index, current)
+      if entry and entry.hash ~= shownHash then
+        local text = loadPicture(entry)
+        local pic = text and parse(text)
+        if pic then
+          showOnMonitor(entry, pic)
+          shownHash = entry.hash
+        end
       end
     end
   end
 end
+
+local function menu()
+  while true do
+    local items = {}
+    for _, entry in ipairs(index or {}) do
+      items[#items + 1] = {
+        label = entry.name,
+        detail = (entry.name == current and "showing  " or "") .. entry.width .. "x" .. entry.height,
+        colour = entry.name == current and colours.lime or nil,
+        value = entry,
+      }
+    end
+    items[#items + 1] = { label = "(reload list)", detail = "after uploading to images/", value = "reload" }
+    local choice = picker.choose({
+      title = "Pictures for " .. monitorName,
+      subtitle = index and (#index .. " pictures, upload more to images/ in the repo") or ("no list: " .. tostring(err)),
+      items = items,
+      empty = "no pictures yet",
+    })
+    if choice == "reload" then
+      index, err = loadIndex()
+    else
+      local options = { { label = "Show on " .. monitorName, value = "monitor" } }
+      if term.isColour() then options[#options + 1] = { label = "Preview on this computer", value = "here" } end
+      options[#options + 1] = { label = "Back", value = "back" }
+      local where = picker.choose({ title = choice.name, items = options })
+      if where ~= "back" then
+        local pic = open(choice)
+        if pic and where == "monitor" then
+          showOnMonitor(choice, pic)
+          current, shownHash = choice.name, choice.hash
+        elseif pic then
+          preview(pic)
+        end
+      end
+    end
+  end
+end
+
+showCurrent()
+parallel.waitForAny(menu, refreshLoop)

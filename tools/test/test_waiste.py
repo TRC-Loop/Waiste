@@ -607,7 +607,7 @@ def test_picture_frame(world, github):
     world.run(5)
     cells2, _ = frame.monitor_cells()
     assert cells2 == cells
-    assert len(list((frame.root / "waiste/images").glob("*.wimg"))) == 1
+    assert not list(frame.root.rglob("*.wimg"))             # nothing stored, always downloaded
 
 
 def test_setup_list_scrolls_on_pocket(world):

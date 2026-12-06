@@ -74,10 +74,11 @@ Set with `set <name> <value>` in the shell (the CC settings API), and see the de
 1. Upload a picture (png, jpg, gif, webp, bmp) to the `images/` folder on GitHub (Add file → Upload files).
 2. CI converts it within about a minute. The result is `cc/images/<name>.wimg`, sized for an 8x6 monitor at text scale 0.5 (328x243 pixels) and scaled down on smaller monitors.
 3. The computer's screen lists the pictures. Click one, then **Show on monitor** or **Preview on this computer**. Use **(reload list)** after uploading. The choice is saved and comes back after a reboot.
+4. Pictures are always downloaded fresh and never stored on the computer. When a picture changes on GitHub, the monitor updates within 5 minutes.
 
 The picture shows on the monitor. The computer's screen only shows it as a preview, while you have the computer open, because computer blocks never show anything on their front face.
 
-Quality: a monitor has 16 colours and each 2x3 pixel block holds 2 of them. Every picture gets its own 16 colour palette and dithering, so photos come out grainy, while logos and pixel art look sharp. To delete a picture, delete it from `images/`.
+Quality: a monitor has 16 colours and each 2x3 pixel block holds 2 of them. The highest resolution is 328x243 pixels (8x6 monitor, text scale 0.5), and smaller monitors have fewer pixels: a 5x3 is about 200x114. Pictures with up to 16 colours (logos, pixel art) keep their exact colours without dithering. Photos get their own palette with dithering and come out grainy. Small text in a picture can't be read below a few pixels per letter. To delete a picture, delete it from `images/`.
 
 ## WaisteDB
 

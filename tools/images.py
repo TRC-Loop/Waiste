@@ -2,8 +2,9 @@
 """Converts pictures in images/ to monitor pictures in cc/images/ for the picture frame (code IMAGE).
 
 A CC monitor shows 16 colours (any 16, set per monitor) and draws with 2x3 pixel blocks where each
-block holds 2 of them. Each picture gets its own 16 colour palette and is dithered, then every block
-is reduced to its 2 most common colours. The size is the pixel size of an 8x6 monitor at text scale
+block holds 2 of them. Pictures with up to 16 colours (logos, pixel art) keep their exact colours,
+others get their own 16 colour palette and dithering. Then every block is reduced to its 2 most
+common colours. The size is the pixel size of an 8x6 monitor at text scale
 0.5 (328x243); the computer scales it for other monitors.
 
   python3 tools/images.py
@@ -37,30 +38,37 @@ def slug(path: Path) -> str:
     return name or "picture"
 
 
-def load(path: Path) -> Image.Image:
+def load(path: Path):
+    """The picture on the brand background, scaled to fit, plus its colours if it has 16 or fewer."""
     img = Image.open(path)
     img.seek(0)
     img = img.convert("RGBA")
     flat = Image.new("RGBA", img.size, BACKGROUND + (255,))
     flat.alpha_composite(img)
     img = flat.convert("RGB")
+    few = img.getcolors(16)   # None when the picture has more than 16 colours
     scale = min(MAX_W / img.width, MAX_H / img.height)
     size = (max(2, round(img.width * scale)), max(3, round(img.height * scale)))
-    # whole 2x3 blocks
-    size = (size[0] - size[0] % 2, size[1] - size[1] % 3)
-    return img.resize(size, Image.LANCZOS)
+    size = (size[0] - size[0] % 2, size[1] - size[1] % 3)   # whole 2x3 blocks
+    return img.resize(size, Image.LANCZOS), [c for _, c in few] if few else None
 
 
-def quantize(img: Image.Image):
-    """16 colour palette for this picture, then dithered to it."""
-    palette_img = img.quantize(colors=16, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    flat = palette_img.getpalette()[: 16 * 3]
-    flat += [0] * (48 - len(flat))
-    # fill the unused palette slots with copies of the 16 so dithering can only pick those
-    palette_img.putpalette((flat * 16)[:768])
-    dithered = img.quantize(palette=palette_img, dither=Image.Dither.FLOYDSTEINBERG)
-    colours = [tuple(flat[i * 3: i * 3 + 3]) for i in range(16)]
-    return dithered, colours
+def quantize(img: Image.Image, exact):
+    """Logos and pixel art keep their exact colours without dithering, photos get a palette and dithering."""
+    if exact:
+        colours = list(exact) + [exact[0]] * (16 - len(exact))
+        dither = Image.Dither.NONE
+    else:
+        palette_img = img.quantize(colors=16, method=Image.Quantize.MEDIANCUT, kmeans=3, dither=Image.Dither.NONE)
+        flat = palette_img.getpalette()[: 16 * 3]
+        flat += [0] * (48 - len(flat))
+        colours = [tuple(flat[i * 3: i * 3 + 3]) for i in range(16)]
+        dither = Image.Dither.FLOYDSTEINBERG
+    pal = Image.new("P", (1, 1))
+    flat = [v for c in colours for v in c]
+    # the unused palette slots get copies of the 16, so only those can be picked
+    pal.putpalette((flat * 16)[:768])
+    return img.quantize(palette=pal, dither=dither), colours
 
 
 def fix_blocks(pixels, w, h, colours):
@@ -85,8 +93,8 @@ def fix_blocks(pixels, w, h, colours):
 
 
 def convert(path: Path) -> str:
-    img = load(path)
-    dithered, colours = quantize(img)
+    img, exact = load(path)
+    dithered, colours = quantize(img, exact)
     w, h = dithered.size
     pixels = [p % 16 for p in dithered.tobytes()]
     fix_blocks(pixels, w, h, colours)
