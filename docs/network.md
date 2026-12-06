@@ -63,7 +63,7 @@ What it does:
 - **Firewall.** waiste's control and status traffic (`reboot all`, `update all`, the status board feed) never gets in. By default every service a LAN computer hosts is open (`auto`); set a list to open only those.
 - **Port forwarding.** For an exposed service (e.g. `waistedb`) the router answers lookups from the internet with its own id. Requests are passed to the LAN computer that hosts the service, and its answers go back to the sender. The friend's app never knows the DB is behind a router.
 - **Rate limit.** One internet computer may send `waiste.router.rateLimit` (default 30) requests per 10 seconds.
-- **Log.** The screen shows live traffic, newest at the bottom, and `/waiste/router.log` keeps the last 200 lines (saved every 30 seconds). Press `c` to clear the screen log.
+- **Log.** Other people's broadcasts (every computer sends its status every 10 seconds) are summed up once a minute instead of flooding the log. The screen shows live traffic, newest at the bottom, and `/waiste/router.log` keeps the last 200 lines (saved every 30 seconds). Press `c` to clear the screen log.
 
 ```
  ROUTER #2 router-2                       20:14:59
@@ -151,5 +151,6 @@ Comes after DNS: a web server role that serves pages from a folder, and a browse
 |---|---|
 | `no ender modem: the wireless router ...` | The ender modem has to be directly on a side of the `WLESS` computer. The message lists what the computer sees: if no `ender/wireless modem` is in it, move the modem. Also check that `WLESS` is on the computer with the ender modem and `ROUTR` on the one connected to your LAN, not the other way round |
 | Router shows `No ender modem on this router` and waits | It has no ender modem itself and found no working `WLESS` on its cable. Fix the `WLESS` first, the router picks it up within 10 seconds |
+| `another computer has the same id #N` | Two computers share one id, usually from copying a computer with ctrl + pick block in creative. They share one disk (same code, same settings) and rednet mixes them up: a terminal suddenly runs the wireless router, routers can't find each other. Break one and place a new computer. `id` in the shell shows a computer's id |
 | `no wired modem` | Put a wired modem on the computer and right-click it so it shows red (connected) |
 | A friend gets `db server not found` | The DB server must be on the router's LAN cable, and `waiste.router.expose` must be `auto` or include `waistedb`. The router log shows the lookup |

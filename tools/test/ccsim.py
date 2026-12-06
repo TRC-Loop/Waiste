@@ -239,9 +239,10 @@ class World:
         self.urls = {}   # other links: url -> body
         self.transmissions = []   # (computer id, modem, channel, text) of everything sent
 
-    def computer(self, cid, **kw):
+    def computer(self, cid, key=None, **kw):
+        """key: a second computer with the same id (a copy) shares the disk, like in CC."""
         c = Computer(self, cid, self.tmp / f"computer{cid}", **kw)
-        self.computers[cid] = c
+        self.computers[key if key is not None else cid] = c
         return c
 
     def start_timer(self, comp, seconds):

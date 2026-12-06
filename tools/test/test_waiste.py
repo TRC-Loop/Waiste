@@ -828,7 +828,9 @@ def test_router_opens_lan_services_but_never_control(world):
     screen = router.screen()
     assert "open: all LAN services (never waiste control)" in screen, screen
     assert "waistedb is on LAN computer #1" in screen
-    assert "broadcast waiste_ctl from #9" in screen and "waiste_ctl from #9, not open" in screen, screen
+    assert "waiste_ctl from #9, not open" in screen, screen
+    world.run(65)                                                  # broadcasts are summed up once a minute
+    assert "1 waiste_ctl broadcasts from 1 comput" in router.screen(), router.screen()
     # the LAN never sees the friend's frames
     assert not any(cid == 9 and name == "back" for cid, name, _, _ in world.transmissions)
 
@@ -909,3 +911,15 @@ def test_wireless_router_belongs_to_the_first_router(world):
     install(world, other, "ROUTR")
     world.run(35)
     assert "belongs to #2" in world.computers[3].screen(), world.computers[3].screen()
+
+
+def test_copied_computer_with_the_same_id_is_reported(world):
+    a = world.computer(5)
+    a.attach("top", "modem")
+    install(world, a, "SIREN")
+    copy = world.computer(5, key="copy")       # ctrl + pick block: same id, same disk
+    copy.attach("top", "modem")
+    copy.boot()
+    world.run(25)
+    log = "\n".join(a.logs + copy.logs)
+    assert "another computer has the same id #5" in log, log[-600:]

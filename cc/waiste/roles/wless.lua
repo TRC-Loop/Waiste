@@ -15,7 +15,7 @@ local lanNames, wireless = net.modems()
 local wanName = wireless[1]
 local wan = wanName and peripheral.wrap(wanName)
 if not wan then
-  error("no ender modem: the wireless router (WLESS) is the computer that holds the router's ender modem. " .. "an ender modem must sit directly on a side of this computer, not on a cable or a wired modem block. this computer sees: " .. net.describePeripherals(), 0)
+  error("no ender modem: the wireless router (WLESS) is the computer that holds the router's ender modem. if this computer is the router, run 'waiste code' and pick ROUTR. " .. "an ender modem must sit directly on a side of this computer, not on a cable or a wired modem block. this computer sees: " .. net.describePeripherals(), 0)
 end
 if #lanNames == 0 then
   error("no wired modem: the wireless router needs a cable to its router. this computer sees: " .. net.describePeripherals(), 0)
@@ -46,16 +46,22 @@ local function draw()
   term.setBackgroundColour(colours.black)
   local lines = {
     { "ender modem   " .. wanName, colours.white },
-    { "router        " .. (routerId and ("#" .. routerId) or "none yet, set up a ROUTR on this cable"), routerId and colours.lime or colours.orange },
+    { "router        " .. (routerId and ("#" .. routerId) or "none yet, needs a ROUTR"), routerId and colours.lime or colours.orange },
     { ("to router     %d frames"):format(stats.toRouter), colours.white },
     { ("to internet   %d frames"):format(stats.toInternet), colours.white },
     { "", colours.white },
     { clock.date("%H:%M:%S") .. " " .. lastEvent, colours.lightGrey },
   }
-  for i, l in ipairs(lines) do
-    term.setCursorPos(2, i + 2)
+  if waiste and waiste.duplicate then lines[#lines + 1] = { waiste.duplicate, colours.red } end
+  local y = 3
+  for _, l in ipairs(lines) do
     term.setTextColour(l[2])
-    term.write(l[1]:sub(1, w - 2))
+    local text = l[1]
+    repeat                                   -- long lines wrap
+      term.setCursorPos(2, y)
+      term.write(text:sub(1, w - 2))
+      text, y = text:sub(w - 1), y + 1
+    until text == ""
   end
   if waiste then
     waiste.info.summary = routerId and ("for router #%d, %d in, %d out"):format(routerId, stats.toRouter, stats.toInternet) or "no router"

@@ -246,6 +246,17 @@ local function drop(text)
   add("drop", text)
 end
 
+local broadcasts = {}   -- protocol -> { count, from }, dropped broadcasts since the last summary
+
+local function flushBroadcasts()
+  for protocol, entry in pairs(broadcasts) do
+    local n = 0
+    for _ in pairs(entry.from) do n = n + 1 end
+    add("drop", ("%d %s broadcasts from %d computer%s"):format(entry.count, protocol, n, n == 1 and "" or "s"))
+  end
+  broadcasts = {}
+end
+
 local function answer(sender, protocol, host)
   wanSend(sender, "dns", { sType = "lookup response", sProtocol = protocol, sHostname = host })
   add("in", ("#%d looked up %s"):format(sender, protocol))
@@ -279,7 +290,13 @@ local function fromInternet(frame, reply)
       if allowed(msg.sProtocol, msg.sHostname) then lookup(msg.sProtocol, msg.sHostname, sender) end
       return
     end
-    drop(("broadcast %s from #%d"):format(tostring(protocol), sender))
+    -- other people's broadcasts (status every 10s...) would flood the log: counted, logged once a minute
+    stats.dropped = stats.dropped + 1
+    local key = tostring(protocol)
+    local entry = broadcasts[key] or { count = 0, from = {} }
+    entry.count = entry.count + 1
+    entry.from[sender] = true
+    broadcasts[key] = entry
   elseif frame.nRecipient == myId then
     if not allowed(protocol) then
       return drop(("%s from #%d, not open"):format(tostring(protocol), sender))
@@ -373,6 +390,8 @@ end
 local function events()
   local tick = os.startTimer(1)
   local claimAt = os.clock() + 30
+  local flushAt = os.clock() + 60
+  local warned = false
   local saveAt = os.clock() + 30
   while true do
     local event, a, b, c, d = os.pullEvent()
@@ -382,6 +401,14 @@ local function events()
       fromLan(a, b, c)
     elseif event == "timer" and a == tick then
       expire()
+      if os.clock() >= flushAt then
+        flushBroadcasts()
+        flushAt = os.clock() + 60
+      end
+      if waiste and waiste.duplicate and not warned then
+        warned = true
+        add("error", waiste.duplicate)
+      end
       if uplinkId and os.clock() >= claimAt then   -- in case the wireless router restarted
         rednet.send(uplinkId, { cmd = "claim" }, UPLINK)
         claimAt = os.clock() + 30

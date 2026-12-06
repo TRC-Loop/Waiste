@@ -15,6 +15,7 @@ local UPDATE_JITTER = 5
 
 local code, role, manifest
 local started = clock.nowMs()
+local bootToken = math.random(1, 2147483647)   -- tells this computer apart from a copy with the same id
 
 -- what the running program sees as the global `waiste`
 local api = {
@@ -166,21 +167,38 @@ local function statusPacket()
     version = manifest and manifest.version,
     uptime = (clock.nowMs() - started) / 1000,
     state = api.state,
-    error = api.error,
+    error = api.error or api.duplicate,
     summary = api.info.summary,
     info = api.info,
     free = fs.getFreeSpace("/"),
     updateError = api.updateError,
     updateReady = api.updateReady,
+    boot = bootToken,
+    duplicate = api.duplicate,
   }
 end
 
+local DUPLICATE = "another computer has the same id #%d (copied with ctrl + pick block?). they share one disk and rednet mixes them up. replace one with a new computer"
+
 local function statusLoop()
   if not rednet.isOpen() then os.pullEvent("waiste_never") end
-  while true do
-    rednet.broadcast(statusPacket(), net.STATUS)
-    sleep(config.get("waiste.statusInterval"))
+  local function send()
+    while true do
+      rednet.broadcast(statusPacket(), net.STATUS)
+      sleep(config.get("waiste.statusInterval"))
+    end
   end
+  -- a computer never receives its own broadcast. a status from our own id is a copy of this computer
+  local function listen()
+    while true do
+      local sender, p = rednet.receive(net.STATUS)
+      if sender == os.getComputerID() and type(p) == "table" and p.boot ~= bootToken and not api.duplicate then
+        api.duplicate = DUPLICATE:format(sender)
+        api.log(api.duplicate)
+      end
+    end
+  end
+  parallel.waitForAny(send, listen)
 end
 
 -- the program itself
