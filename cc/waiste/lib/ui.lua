@@ -3,7 +3,7 @@
 -- a screen is a table with:
 --   title                   header text (string or function(self))
 --   load(self)              optional, runs when the screen is shown or reloaded, may error
---   lines(self)             list of { text, right, fg, bg, action(y) }
+--   lines(self)             list of { text, right, fg, bg, bullet, action(y) }, bullet colours the first character
 --   buttons(self)           list of { label, key, danger, action }
 -- buttons that do not fit the footer go into a "..." menu, their keys work either way
 local M = {}
@@ -145,6 +145,7 @@ local function drawLines(lines)
     if line then
       local right = line.right or ""
       writeAt(2, y, M.fit(line.text or "", w - #right - 3), fg, bg)
+      if line.bullet and not selected then writeAt(2, y, (line.text or " "):sub(1, 1), line.bullet, bg) end
       if #right > 0 then writeAt(w - #right, y, right, selected and C.bg or C.dim, bg) end
     end
   end
@@ -386,15 +387,26 @@ local function loop()
   end
 end
 
--- runs until M.quit(), errors other than ctrl+t are raised after the screen is reset
+-- runs until M.quit(), errors other than ctrl+t are raised after the screen is reset.
+-- can be nested: an app started from an action gets its own screens, the caller's come back after
 function M.run(first)
   if not term.isColour() then error("needs an advanced computer or advanced pocket computer", 0) end
-  app.stack, app.running = {}, true
+  local saved = { app = app, appName = M.appName, notice = M.notice }
+  app = { stack = {}, scroll = 0, selected = 1, status = "", statusColour = C.dim, running = true }
   applyTheme()
   M.push(first)
   local ok, err = pcall(loop)
-  resetTheme()
+  app, M.appName, M.notice = saved.app, saved.appName, saved.notice
+  if app.running then applyTheme() else resetTheme() end
   if not ok then error(err, 0) end
+end
+
+-- leaves the ui for fn (e.g. a shell), restores it afterwards
+function M.suspend(fn)
+  resetTheme()
+  local ok, err = pcall(fn)
+  applyTheme()
+  if not ok and err ~= "Terminated" then M.setStatus(tostring(err), "err") end
 end
 
 return M

@@ -236,6 +236,26 @@ local function refreshLoop()
   end
 end
 
+-- "showImage" from TRMNL
+local function remote()
+  if not rednet.isOpen() then os.pullEvent("waiste_never") end
+  while true do
+    local _, msg = rednet.receive(require("net").CONTROL)
+    if type(msg) == "table" and msg.cmd == "showImage" and msg.target == os.getComputerID() and type(msg.name) == "string" then
+      local fresh = loadIndex()
+      if fresh then index = fresh end
+      local entry = index and byName(index, msg.name)
+      local text = entry and loadPicture(entry)
+      local pic = text and parse(text)
+      if pic then
+        showOnMonitor(entry, pic)
+        current, shownHash = entry.name, entry.hash
+        os.queueEvent("image_changed")
+      end
+    end
+  end
+end
+
 local function menu()
   while true do
     local items = {}
@@ -275,4 +295,4 @@ local function menu()
 end
 
 showCurrent()
-parallel.waitForAny(menu, refreshLoop)
+parallel.waitForAny(menu, refreshLoop, remote)

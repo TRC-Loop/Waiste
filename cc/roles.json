@@ -80,6 +80,17 @@
         "waiste/lib/monitor.lua"
       ],
       "monitor": "waiste.image.monitor"
+    },
+    "TRMNL": {
+      "name": "trmnl",
+      "title": "Terminal",
+      "main": "waiste/roles/trmnl.lua",
+      "files": [
+        "waiste/lib/ui.lua",
+        "waiste/lib/waistedb.lua",
+        "waiste/roles/dbapp.lua"
+      ],
+      "interactive": true
     }
   }
 }

@@ -26,6 +26,7 @@ M.DEFS = {
   ["waiste.image.name"] = { type = "string", description = "picture shown by the picture frame" },
   ["waiste.image.scale"] = { type = "number", default = 0.5, description = "monitor text scale of the picture frame, 0.5 is the sharpest" },
   ["waiste.siren.side"] = { type = "string", description = "only sound while this side has redstone, unset is always on" },
+  ["waiste.siren.mode"] = { type = "string", default = "auto", description = "on, off, or auto (follows waiste.siren.side)" },
   ["waiste.beep.side"] = { type = "string", description = "beep on each redstone pulse on this side" },
   ["waiste.beep.mode"] = { type = "string", default = "note", description = "note or sine" },
 }

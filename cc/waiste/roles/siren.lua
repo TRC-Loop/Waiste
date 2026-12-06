@@ -1,6 +1,7 @@
 -- air raid style siren, generated live and looped
 -- set waiste.siren.side to only sound while that side has a redstone signal
 local config = require("config")
+local net = require("net")
 
 local speaker = peripheral.find("speaker") or error("no speaker attached", 0)
 
@@ -46,7 +47,11 @@ local function nextChunk()
   return buffer
 end
 
+-- on / off from TRMNL, auto follows the redstone side (or is always on without one)
 local function enabled()
+  local mode = config.get("waiste.siren.mode")
+  if mode == "on" then return true end
+  if mode == "off" then return false end
   return not side or redstone.getInput(side)
 end
 
@@ -63,14 +68,31 @@ local function setSummary(text)
   end
 end
 
-while true do
-  if enabled() then
-    setSummary("sounding")
-    play(nextChunk())
-  else
-    setSummary("silent")
-    speaker.stop()
-    phase, sweepTime = 0, 0
-    os.pullEvent("redstone")
+local function siren()
+  while true do
+    if waiste then waiste.info.mode = config.get("waiste.siren.mode") end
+    if enabled() then
+      setSummary("sounding")
+      play(nextChunk())
+    else
+      setSummary("silent")
+      speaker.stop()
+      phase, sweepTime = 0, 0
+      repeat local event = os.pullEvent() until event == "redstone" or event == "siren_mode"
+    end
   end
 end
+
+local function remote()
+  if not rednet.isOpen() then os.pullEvent("waiste_never") end
+  while true do
+    local _, msg = rednet.receive(net.CONTROL)
+    if type(msg) == "table" and msg.cmd == "siren" and msg.target == os.getComputerID()
+      and (msg.mode == "on" or msg.mode == "off" or msg.mode == "auto") then
+      config.set("waiste.siren.mode", msg.mode)
+      os.queueEvent("siren_mode")
+    end
+  end
+end
+
+parallel.waitForAny(siren, remote)

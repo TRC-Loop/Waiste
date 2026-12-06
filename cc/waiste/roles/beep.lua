@@ -1,6 +1,7 @@
 -- beeps once on start, and on every redstone pulse if waiste.beep.side is set
 -- waiste.beep.mode: "note" (note block sound) or "sine" (generated tone)
 local config = require("config")
+local net = require("net")
 
 local speaker = peripheral.find("speaker") or error("no speaker attached", 0)
 
@@ -30,13 +31,25 @@ local function beep()
   if waiste then waiste.info.summary = ("%d beeps"):format(count) end
 end
 
-beep()
-if not side then return end
-
-local last = redstone.getInput(side)
-while true do
-  os.pullEvent("redstone")
-  local now = redstone.getInput(side)
-  if now and not last then beep() end
-  last = now
+local function pulses()
+  if not side then os.pullEvent("waiste_never") end
+  local last = redstone.getInput(side)
+  while true do
+    os.pullEvent("redstone")
+    local now = redstone.getInput(side)
+    if now and not last then beep() end
+    last = now
+  end
 end
+
+-- "beep" from TRMNL
+local function remote()
+  if not rednet.isOpen() then os.pullEvent("waiste_never") end
+  while true do
+    local _, msg = rednet.receive(net.CONTROL)
+    if type(msg) == "table" and msg.cmd == "beep" and msg.target == os.getComputerID() then beep() end
+  end
+end
+
+beep()
+parallel.waitForAny(pulses, remote)

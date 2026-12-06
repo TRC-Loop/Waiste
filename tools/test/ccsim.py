@@ -247,6 +247,28 @@ class World:
         self.timer_owner[tid] = comp
         return tid
 
+    def later(self, comp, seconds, *event):
+        """Queues an event for a computer after some virtual time (e.g. speaker_audio_empty)."""
+        tid = self.next_timer
+        self.next_timer += 1
+        heapq.heappush(self.timers, (self.time + seconds, tid))
+        self.timer_owner[tid] = (comp, event)
+
+    def speaker(self, comp, played):
+        """A speaker like CC's: takes a buffer, is full for its play time, then sends speaker_audio_empty."""
+        state = {"busy_until": 0.0}
+
+        def play_audio(buffer, volume=None):
+            if self.time < state["busy_until"]:
+                return False
+            n = len(buffer)
+            state["busy_until"] = self.time + n / 48000
+            played.append(n)
+            self.later(comp, n / 48000, "speaker_audio_empty", "left")
+            return True
+
+        return {"playAudio": play_audio, "playNote": lambda *a: True, "stop": lambda *a: True}
+
     def cancel_timer(self, tid):
         self.timer_owner.pop(tid, None)
 
@@ -293,5 +315,9 @@ class World:
             t, tid = heapq.heappop(self.timers)
             self.time = max(self.time, t)
             owner = self.timer_owner.pop(tid, None)
-            if owner and owner.on:
+            if isinstance(owner, tuple):
+                comp, event = owner
+                if comp.on:
+                    comp.push(*event)
+            elif owner and owner.on:
                 owner.push("timer", tid)

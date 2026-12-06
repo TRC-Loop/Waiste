@@ -14,6 +14,7 @@ After the reboot it asks for the code. The DB app codes also ask for your name, 
 
 | Code | Program | Needs |
 |---|---|---|
+| `TRMNL` | network terminal: every computer, actions, apps, shell | advanced (pocket) computer + modem |
 | `DBSRV` | WaisteDB server, data in `/data` | computer + wireless/ender modem |
 | `DBAPP` | WaisteDB app, browse and edit everything | advanced (pocket) computer + modem |
 | `COMPS` | WaisteDB app pinned to `waiste/companies` | advanced (pocket) computer + modem |
@@ -45,6 +46,8 @@ waiste update [all]    check now, "all" asks every computer
 waiste reboot all      reboot every computer
 waiste code            pick a different code (removes the old program's files)
 waiste monitor         pick a different monitor
+waiste setup           run the setup again (code, name, monitor)
+waiste refresh         download every file again, repairs a broken install
 waiste uninstall       remove waiste, /data stays
 ```
 
@@ -68,6 +71,25 @@ Set with `set <name> <value>` in the shell (the CC settings API), and see the de
 | `waiste.siren.side` | | only sound while this side has redstone |
 | `waiste.beep.side` | | beep on each redstone pulse on this side |
 | `waiste.beep.mode` | `note` | `note` or `sine` |
+
+## TRMNL
+
+The network terminal, on an advanced (pocket) computer with a modem.
+
+- **Network**: every waiste computer with its live status (online, offline, error, outdated). Tap one for details (version, uptime, disk, errors, program info) and actions:
+  - every computer: **Update**, **Rename**, **Reboot**
+  - `SIREN`: **Siren on / off / auto**. Auto follows the redstone side, or is always on if no side is set. The mode is saved on the siren.
+  - `BEEPS`: **Beep**
+  - `IMAGE`: **Picture**, to change what the frame shows
+  - `DBSRV`: **Browse** the database
+- **Database / Companies**: the full DB app runs inside TRMNL, and quitting it returns to TRMNL.
+- **Pictures**: picks a picture for a frame. With several frames, you choose the frame first.
+- **Sirens**: every siren, with its state.
+- **Shell**: the CraftOS shell, `exit` goes back.
+- **This computer**: your name, UTC offset, auto update, rename, check for updates.
+- **Update all / Reboot all** for the whole network.
+
+Remote commands go over `waiste_ctl` without a password, like the DB. Anyone on the server with a modem can send them.
 
 ## Picture frame
 
@@ -131,7 +153,7 @@ rednet protocol `waistedb`, server hosts as `waistedb`. Request `{ op, reqId, us
 | `get`, `insert`, `update`, `delete` | `id`, `values` | row |
 | `history`, `undo` | `offset`, `limit` | `{ entries, total }` / `{ undone }` |
 
-Every computer also broadcasts its status on `waiste_status` every 10 s, and listens on `waiste_ctl` for `{ cmd = "update" | "reboot", target = id | code | nil }`.
+Every computer also broadcasts its status on `waiste_status` every 10 s, and listens on `waiste_ctl` for `{ cmd = "update" | "reboot" | "label" | "monitors", target = id | code | nil }`. Program specific: `{ cmd = "siren", mode = "on" | "off" | "auto" }`, `{ cmd = "beep" }`, `{ cmd = "showImage", name }`.
 
 ## Repo layout
 

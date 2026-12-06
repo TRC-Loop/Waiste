@@ -115,6 +115,8 @@ local function controlLoop()
         checkUpdate()
       elseif msg.cmd == "reboot" then
         os.reboot()
+      elseif msg.cmd == "label" and type(msg.label) == "string" and msg.label ~= "" then
+        os.setComputerLabel(msg.label:sub(1, 32))
       end
     end
   end

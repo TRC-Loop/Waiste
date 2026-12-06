@@ -4,17 +4,19 @@
 --   waiste reboot all      reboot every computer
 --   waiste code            pick a different code (reboots)
 --   waiste monitor         pick a different monitor (reboots)
+--   waiste setup           run the setup again: code, name, monitor (reboots)
+--   waiste refresh         download every file again, repairs a broken install (reboots)
 --   waiste uninstall       remove waiste from this computer
 package.path = "/waiste/lib/?.lua;" .. package.path
 local config = require("config")
 local update = require("update")
-local net = require("net")
 config.define()
 
 local args = { ... }
 local cmd, scope = args[1], args[2]
 
 local function broadcast(command)
+  local net = require("net")   -- loaded here so "waiste refresh" works even when net.lua is broken
   if not net.open() then error("no modem attached", 0) end
   rednet.broadcast({ cmd = command }, net.CONTROL)
   print("sent " .. command .. " to every computer")
@@ -47,6 +49,22 @@ elseif cmd == "monitor" then
   if not role or not role.monitor then error("this program does not use a monitor", 0) end
   config.set(role.monitor, nil)
   os.reboot()
+elseif cmd == "setup" then
+  config.set("waiste.role", nil)
+  config.set("waiste.user", nil)
+  for name in pairs(config.DEFS) do
+    if name:match("%.monitor$") then config.set(name, nil) end
+  end
+  print("setup starts after the reboot")
+  sleep(1)
+  os.reboot()
+elseif cmd == "refresh" then
+  if fs.exists(update.STATE) then fs.delete(update.STATE) end
+  local changed, result = update.sync(config.get("waiste.role"))
+  if changed == nil then error(result, 0) end
+  print(("downloaded %d files, rebooting"):format(changed))
+  sleep(1)
+  os.reboot()
 elseif cmd == "uninstall" then
   write("remove waiste from this computer? data in /data stays. (y/n) ")
   if read() ~= "y" then return end
@@ -56,5 +74,5 @@ elseif cmd == "uninstall" then
   settings.save()
   print("removed")
 else
-  print("usage: waiste [update [all] | reboot all | code | monitor | uninstall]")
+  print("usage: waiste [update [all] | reboot all | code | monitor | setup | refresh | uninstall]")
 end

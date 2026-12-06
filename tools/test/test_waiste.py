@@ -621,3 +621,93 @@ def test_setup_list_scrolls_on_pocket(world):
         pocket.key("down")
     world.run(0.5)
     assert "STATS" in pocket.screen() or "SIREN" in pocket.screen()
+
+
+# TRMNL
+
+
+def test_trmnl_controls_the_network(world, github):
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    install(world, srv, "DBSRV")
+    played = []
+    siren = world.computer(2)
+    siren.attach("top", "modem")
+    siren.attach("left", "speaker", world.speaker(siren, played))
+    install(world, siren, "SIREN")
+    frame = world.computer(3)
+    frame.attach("top", "modem")
+    frame.attach("monitor_0", "monitor", (60, 30))
+    install(world, frame, "IMAGE")
+    t = world.computer(4, width=26, height=20)
+    t.attach("back", "modem")
+    install(world, t, "TRMNL", user="Arne")
+    world.run(12)
+    screen = t.screen()
+    assert "TRMNL" in screen and "3/3 online" in screen, screen
+
+    # siren off from the network screen
+    t.key("enter")                       # Network
+    world.run(1)
+    assert "siren-2" in t.screen() and "dbserver-1" in t.screen(), t.screen()
+    t.key("down")
+    t.key("down")
+    t.key("enter")                       # siren-2 (sorted: DBSRV, IMAGE, SIREN)
+    world.run(1)
+    assert "SIREN" in t.screen(), t.screen()
+    t.key("f")                           # Siren off
+    world.run(2)
+    before = len(played)
+    world.run(5)
+    assert len(played) == before
+    assert '"off"' in (siren.root / ".settings").read_text()
+    world.run(11)
+    assert "silent" in t.screen(), t.screen()
+
+    # rename it
+    t.key("n")
+    world.run(0.5)
+    for _ in range(20):
+        t.key("backspace")
+    t.type("alarm\n")
+    world.run(12)
+    assert siren.label == "alarm"
+    assert "alarm" in t.screen()
+
+    # picture on the frame from the home screen
+    t.key("b")
+    world.run(0.5)
+    t.key("b")
+    world.run(0.5)
+    for _ in range(3):
+        t.key("down")
+    t.key("enter")                       # Pictures -> only one frame -> picture list
+    world.run(2)
+    assert "cpg-logo" in t.screen(), t.screen()
+    t.key("enter")
+    world.run(6)
+    assert '"cpg-logo"' in (frame.root / ".settings").read_text()
+
+    # the database app runs inside TRMNL and comes back
+    t.key("up")
+    t.key("up")
+    t.key("enter")                       # Database
+    world.run(2)
+    assert "Databases" in t.screen(), t.screen()
+    t.key("q")
+    world.run(1)
+    assert "Network" in t.screen() and "TRMNL" in t.screen(), t.screen()
+
+
+def test_setup_and_refresh_commands(world):
+    comp = world.computer(11)
+    comp.attach("top", "modem")
+    install(world, comp, "DBSRV")
+    (comp.root / "waiste/lib/net.lua").write_text("broken")
+    comp.boot("waiste/bin/waiste.lua", ("refresh",))
+    world.run(5)
+    assert "rednet protocols" in (comp.root / "waiste/lib/net.lua").read_text()
+    assert "waistedb v2 online" in comp.screen()
+    comp.boot("waiste/bin/waiste.lua", ("setup",))
+    world.run(4)
+    assert "WAISTE setup" in comp.screen()
