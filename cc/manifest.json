@@ -28,7 +28,7 @@
   "waiste/roles/dbapp.lua": "191df88a-18116",
   "waiste/roles/dbserver.lua": "39178ebd-21345",
   "waiste/roles/display.lua": "519b9961-5756",
-  "waiste/roles/image.lua": "66985cf5-8140",
+  "waiste/roles/image.lua": "5024f5b3-9231",
   "waiste/roles/siren.lua": "7c0bf354-2230",
   "waiste/roles/status.lua": "4f135b75-15709"
  },
@@ -104,5 +104,5 @@
    "title": "Status board"
   }
  },
- "version": "372ee946"
+ "version": "02d40e49"
 }
