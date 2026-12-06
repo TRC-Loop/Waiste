@@ -1,0 +1,41 @@
+-- all waiste settings, stored with the CC settings api in /.settings
+-- change one in the shell with: set <name> <value>
+local M = {}
+
+M.DEFS = {
+  ["waiste.role"] = { type = "string", description = "5 letter code of the program this computer runs" },
+  ["waiste.user"] = { type = "string", description = "your name, shown in the db history" },
+  ["waiste.repo"] = { type = "string", default = "TRC-Loop/Waiste", description = "github repo the updates come from" },
+  ["waiste.ref"] = { type = "string", default = "main", description = "branch the updates come from" },
+  ["waiste.autoUpdate"] = { type = "boolean", default = true, description = "install updates on its own" },
+  ["waiste.updateInterval"] = { type = "number", default = 300, description = "seconds between update checks" },
+  ["waiste.statusInterval"] = { type = "number", default = 10, description = "seconds between status broadcasts" },
+  ["waiste.utcOffset"] = { type = "number", description = "hours added to UTC for clocks, unset uses the server clock" },
+
+  ["waiste.db.token"] = { type = "string", default = "", description = "optional shared db token, empty turns it off" },
+  ["waiste.db.timeout"] = { type = "number", default = 3, description = "seconds to wait for the db server" },
+  ["waiste.db.dataDir"] = { type = "string", default = "/data", description = "where the db server keeps its files" },
+  ["waiste.db.history"] = { type = "number", default = 100, description = "changes kept per table for undo" },
+
+  ["waiste.display.scale"] = { type = "number", default = 0.5, description = "monitor text scale of the slideshow" },
+  ["waiste.display.slideSeconds"] = { type = "number", default = 6, description = "seconds per slide" },
+  ["waiste.status.scale"] = { type = "number", default = 0.5, description = "monitor text scale of the status board" },
+  ["waiste.siren.side"] = { type = "string", description = "only sound while this side has redstone, unset is always on" },
+  ["waiste.beep.side"] = { type = "string", description = "beep on each redstone pulse on this side" },
+  ["waiste.beep.mode"] = { type = "string", default = "note", description = "note or sine" },
+}
+
+function M.define()
+  for name, def in pairs(M.DEFS) do settings.define(name, def) end
+end
+
+function M.get(name)
+  return settings.get(name)
+end
+
+function M.set(name, value)
+  if value == nil then settings.unset(name) else settings.set(name, value) end
+  settings.save()
+end
+
+return M

@@ -1,0 +1,56 @@
+{
+  "core": [
+    "startup.lua",
+    "waiste/boot.lua",
+    "waiste/bin/waiste.lua",
+    "waiste/lib/config.lua",
+    "waiste/lib/hash.lua",
+    "waiste/lib/net.lua",
+    "waiste/lib/clock.lua",
+    "waiste/lib/update.lua"
+  ],
+  "roles": {
+    "DBSRV": {
+      "name": "dbserver",
+      "title": "WaisteDB server",
+      "main": "waiste/roles/dbserver.lua"
+    },
+    "DBAPP": {
+      "name": "dbapp",
+      "title": "WaisteDB app",
+      "main": "waiste/roles/dbapp.lua",
+      "files": ["waiste/lib/ui.lua", "waiste/lib/waistedb.lua"],
+      "interactive": true
+    },
+    "COMPS": {
+      "name": "companies",
+      "title": "Companies",
+      "main": "waiste/roles/dbapp.lua",
+      "files": ["waiste/lib/ui.lua", "waiste/lib/waistedb.lua"],
+      "args": ["waiste", "companies", "name!,owner,industry,location,contact,notes"],
+      "interactive": true
+    },
+    "DSPLY": {
+      "name": "display",
+      "title": "Slideshow",
+      "main": "waiste/roles/display.lua",
+      "files": ["waiste/lib/pixel.lua"]
+    },
+    "STATS": {
+      "name": "status",
+      "title": "Status board",
+      "main": "waiste/roles/status.lua",
+      "files": ["waiste/lib/pixel.lua"]
+    },
+    "SIREN": {
+      "name": "siren",
+      "title": "Siren",
+      "main": "waiste/roles/siren.lua"
+    },
+    "BEEPS": {
+      "name": "beep",
+      "title": "Beeper",
+      "main": "waiste/roles/beep.lua"
+    }
+  }
+}

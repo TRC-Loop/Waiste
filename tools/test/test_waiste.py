@@ -1,0 +1,521 @@
+"""End to end tests for the waiste CC programs, run with: python3 -m pytest tools/test"""
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from ccsim import REPO, World  # noqa: E402
+import manifest as manifest_tool  # noqa: E402
+
+
+@pytest.fixture
+def github(tmp_path):
+    """A copy of cc/ with a fresh manifest, so tests can change files on 'github'."""
+    root = tmp_path / "github"
+    shutil.copytree(REPO / "cc", root)
+    write_manifest(root)
+    return root
+
+
+def write_manifest(root):
+    old = manifest_tool.CC
+    manifest_tool.CC = Path(root)
+    try:
+        (Path(root) / "manifest.json").write_text(manifest_tool.build())
+    finally:
+        manifest_tool.CC = old
+
+
+@pytest.fixture
+def world(tmp_path, github):
+    return World(tmp_path / "world", github_root=github)
+
+
+def install(world, comp, code, user=None):
+    """Runs the one line installer and answers the setup questions."""
+    (comp.root / "install.lua").write_bytes((world.github_root / "install.lua").read_bytes())
+    comp.boot("install.lua")
+    world.run(3)
+    assert "code:" in comp.screen(), comp.screen()
+    comp.type(code + "\n")
+    if user is not None:
+        world.run(1)
+        comp.type(user + "\n")
+    world.run(5)
+
+
+def lua_db(world, cid=50):
+    """A computer with the db server handlers loaded, without the network loop."""
+    comp = world.computer(cid)
+    shutil.copytree(world.github_root, comp.root, dirs_exist_ok=True)
+    comp.boot(program=None)
+    comp.lua.execute(
+        'package.path = "/waiste/lib/?.lua;" .. package.path\n'
+        'require("config").define()\n'
+        'WAISTE_TEST = true\n'
+        'fs.makeDir("/data")\n'
+        '__server = assert(loadfile("/waiste/roles/dbserver.lua"))()\n'
+    )
+    call = comp.lua.eval(
+        "function(op, fields) local msg = fields or {} msg.op = op msg.user = 'tester' "
+        "local r = __server.handle(msg, 7) return r end"
+    )
+
+    def request(op, **fields):
+        reply = call(op, comp.lua.table_from(fields, recursive=True))
+        return lua_to_py(reply)
+
+    return comp, request
+
+
+def lua_to_py(v):
+    if hasattr(v, "items"):
+        d = {k: lua_to_py(x) for k, x in v.items()}
+        if d and all(isinstance(k, int) for k in d) and sorted(d) == list(range(1, len(d) + 1)):
+            return [d[i] for i in range(1, len(d) + 1)]
+        return d
+    return v
+
+
+def ok(reply):
+    assert reply["ok"], reply.get("err")
+    return reply.get("data")
+
+
+def err(reply):
+    assert not reply["ok"], reply
+    return reply["err"]
+
+
+def cols(*specs):
+    return {i + 1: s for i, s in enumerate(specs)}
+
+
+# manifest and hash
+
+
+def test_hash_matches_python(world):
+    comp = world.computer(60)
+    shutil.copytree(world.github_root, comp.root, dirs_exist_ok=True)
+    comp.boot(program=None)
+    comp.lua.execute('package.path = "/waiste/lib/?.lua;" .. package.path')
+    lua_hash = comp.lua.eval('function(p) local f = fs.open(p, "rb") local s = f.readAll() f.close() return require("hash").of(s) end')
+    for path in ["waiste/roles/dbserver.lua", "waiste/lib/pixel.lua", "startup.lua"]:
+        expected = manifest_tool.content_hash((world.github_root / path).read_bytes())
+        assert lua_hash(path) == expected
+
+
+def test_manifest_builds():
+    text = manifest_tool.build()
+    assert '"DBSRV"' in text
+
+
+# install and update
+
+
+def test_install_picks_role_and_starts(world):
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    install(world, srv, "dbsrv")
+    assert srv.on
+    assert "waistedb v2 online" in srv.screen()
+    files = {str(p.relative_to(srv.root)) for p in srv.root.rglob("*.lua")}
+    assert "waiste/roles/dbserver.lua" in files
+    assert "waiste/roles/display.lua" not in files
+    assert (srv.root / "startup.lua").exists()
+
+
+def test_old_startup_is_kept(world):
+    comp = world.computer(2)
+    comp.attach("top", "modem")
+    (comp.root).mkdir(parents=True, exist_ok=True)
+    (comp.root / "startup.lua").write_text("print('old')")
+    install(world, comp, "DBSRV")
+    assert (comp.root / "startup.old.lua").read_text() == "print('old')"
+
+
+def test_unknown_code_is_asked_again(world):
+    comp = world.computer(3)
+    (comp.root / "install.lua").write_bytes((world.github_root / "install.lua").read_bytes())
+    comp.boot("install.lua")
+    world.run(3)
+    comp.type("NOPE1\n")
+    world.run(1)
+    assert "unknown code" in comp.screen()
+
+
+def test_update_all_installs_new_version(world, github):
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    install(world, srv, "DBSRV")
+    other = world.computer(2)
+    other.attach("top", "modem")
+    install(world, other, "BEEPS")
+    other.attach("left", "speaker", {"playNote": lambda *a: True})
+    other.boot()
+    world.run(3)
+    boots = srv.boots
+
+    role = github / "waiste" / "roles" / "dbserver.lua"
+    role.write_text(role.read_text().replace('waistedb v%d online', 'waistedb v%d ready'))
+    write_manifest(github)
+
+    other.boot("waiste/bin/waiste.lua", ("update", "all"))
+    world.run(15)
+    assert srv.boots > boots
+    assert "ready" in srv.screen()
+
+
+def test_stale_github_copy_is_not_installed(world, github):
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    install(world, srv, "DBSRV")
+    role = github / "waiste" / "roles" / "dbserver.lua"
+    write_manifest_with = role.read_text()
+    role.write_text(write_manifest_with + "\n-- new\n")
+    write_manifest(github)
+    role.write_text(write_manifest_with)   # github cache still serves the old file
+    before = (srv.root / "waiste/roles/dbserver.lua").read_text()
+    world.run(400)                          # one auto update check
+    assert (srv.root / "waiste/roles/dbserver.lua").read_text() == before
+    assert any("old copy" in line for line in srv.logs)
+
+
+def test_code_change_removes_old_files(world):
+    comp = world.computer(4)
+    comp.attach("top", "modem")
+    comp.attach("right", "monitor", (60, 30))
+    install(world, comp, "STATS")
+    assert (comp.root / "waiste/roles/status.lua").exists()
+    comp.boot("waiste/bin/waiste.lua", ("code",))
+    world.run(3)
+    comp.type("DBSRV\n")
+    world.run(5)
+    assert not (comp.root / "waiste/roles/status.lua").exists()
+    assert not (comp.root / "waiste/lib/pixel.lua").exists()
+    assert (comp.root / "waiste/roles/dbserver.lua").exists()
+
+
+def test_crash_is_restarted(world):
+    comp = world.computer(5)
+    install(world, comp, "SIREN")    # no speaker attached -> error
+    world.run(1)
+    assert "no speaker attached" in comp.screen()
+    assert "restarting" in comp.screen()
+    boots = comp.boots
+    world.run(12)
+    assert comp.on and comp.boots == boots
+
+
+# db server
+
+
+def test_db_types_required_unique(world):
+    _, q = lua_db(world)
+    ok(q("createDb", db="w"))
+    ok(q("createTable", db="w", table="t", columns=world_cols(world, "name!*,employees:number,active:bool")))
+    row = ok(q("insert", db="w", table="t", values={"name": "Acme", "employees": "12", "active": "yes"}))
+    assert row["employees"] == 12 and row["active"] is True and row["id"] == 1
+    assert "must be a number" in err(q("insert", db="w", table="t", values={"name": "B", "employees": "lots"}))
+    assert "is required" in err(q("insert", db="w", table="t", values={"employees": 3}))
+    assert "unique" in err(q("insert", db="w", table="t", values={"name": "Acme"}))
+    assert "unknown column" in err(q("insert", db="w", table="t", values={"name": "C", "nope": 1}))
+    # emptying a value removes it, required can not be emptied
+    assert "is required" in err(q("update", db="w", table="t", id=1, values={"name": ""}))
+    assert "employees" not in ok(q("update", db="w", table="t", id=1, values={"employees": ""}))
+
+
+def world_cols(world, text):
+    comp = world.computers.get(99) or world.computer(99)
+    if not comp.on:
+        shutil.copytree(world.github_root, comp.root, dirs_exist_ok=True)
+        comp.boot(program=None)
+        comp.lua.execute('package.path = "/waiste/lib/?.lua;" .. package.path')
+    parse = comp.lua.eval('function(t) return require("waistedb").parseColumns(t) end')
+    return [lua_to_py(c) for c in lua_to_py(parse(text))]
+
+
+def seed(q, world):
+    ok(q("createDb", db="w"))
+    ok(q("createTable", db="w", table="c", columns=world_cols(world, "name!,city,size:number")))
+    for name, city, size in [("Acme", "Berlin", 10), ("bolt", "Hamburg", 3), ("Crane", "Berlin", 25), ("Dyn", None, 7)]:
+        values = {"name": name, "size": size}
+        if city:
+            values["city"] = city
+        ok(q("insert", db="w", table="c", values=values))
+
+
+def test_db_query(world):
+    _, q = lua_db(world)
+    seed(q, world)
+    names = lambda page: [r["name"] for r in page["rows"]]  # noqa: E731
+    assert names(ok(q("list", db="w", table="c", search="ber"))) == ["Acme", "Crane"]
+    assert names(ok(q("list", db="w", table="c", sort="name"))) == ["Acme", "bolt", "Crane", "Dyn"]
+    assert names(ok(q("list", db="w", table="c", sort="size", desc=True))) == ["Crane", "Acme", "Dyn", "bolt"]
+    assert names(ok(q("list", db="w", table="c", sort="city"))) == ["Acme", "Crane", "bolt", "Dyn"]
+    where = {1: {1: "size", 2: ">=", 3: "7"}, 2: {1: "city", 2: "=", 3: "Berlin"}}
+    assert names(ok(q("list", db="w", table="c", where=where))) == ["Acme", "Crane"]
+    page = ok(q("list", db="w", table="c", offset=1, limit=2))
+    assert names(page) == ["bolt", "Crane"] and page["total"] == 4
+    assert "unknown column" in err(q("list", db="w", table="c", sort="nope"))
+
+
+def test_db_history_and_undo(world):
+    _, q = lua_db(world)
+    seed(q, world)
+    ok(q("update", db="w", table="c", id=1, values={"city": "Paris"}))
+    ok(q("delete", db="w", table="c", id=2))
+    hist = ok(q("history", db="w", table="c"))
+    assert [e["op"] for e in hist["entries"]][:3] == ["delete", "update", "insert"]
+    assert hist["entries"][0]["by"] == "tester"
+    ok(q("undo", db="w", table="c"))   # brings back #2
+    assert ok(q("get", db="w", table="c", id=2))["name"] == "bolt"
+    ok(q("undo", db="w", table="c"))   # city back to Berlin
+    assert ok(q("get", db="w", table="c", id=1))["city"] == "Berlin"
+    ok(q("undo", db="w", table="c"))   # removes Dyn (#4)
+    assert "row not found" in err(q("get", db="w", table="c", id=4))
+    ok(q("addColumn", db="w", table="c", column={"name": "notes"}))
+    ok(q("update", db="w", table="c", id=1, values={"notes": "x"}))
+    ok(q("undo", db="w", table="c"))
+    assert "schema change" in err(q("undo", db="w", table="c"))
+
+
+def test_db_schema_changes(world):
+    _, q = lua_db(world)
+    seed(q, world)
+    ok(q("renameColumn", db="w", table="c", column="city", to="town"))
+    assert ok(q("get", db="w", table="c", id=1))["town"] == "Berlin"
+    # size -> text -> number round trip
+    ok(q("alterColumn", db="w", table="c", column="size", type="text"))
+    assert ok(q("get", db="w", table="c", id=1))["size"] == "10"
+    ok(q("alterColumn", db="w", table="c", column="size", type="number"))
+    assert ok(q("get", db="w", table="c", id=1))["size"] == 10
+    # failing conversions change nothing
+    assert "must be a number" in err(q("alterColumn", db="w", table="c", column="name", type="number"))
+    assert "has no town" in err(q("alterColumn", db="w", table="c", column="town", required=True))
+    assert "share a town" in err(q("alterColumn", db="w", table="c", column="town", unique=True))
+    ok(q("alterColumn", db="w", table="c", column="name", unique=True))
+    assert "unique" in err(q("insert", db="w", table="c", values={"name": "Acme"}))
+    ok(q("dropColumn", db="w", table="c", column="town"))
+    assert "town" not in ok(q("get", db="w", table="c", id=1))
+    assert "required while rows exist" in err(q("addColumn", db="w", table="c", column={"name": "x", "required": True}))
+    ok(q("renameTable", db="w", table="c", to="companies"))
+    assert [t["name"] for t in ok(q("listTables", db="w"))] == ["companies"]
+    ok(q("renameDb", db="w", to="waiste"))
+    assert ok(q("listDbs")) == ["waiste"]
+    ok(q("dropTable", db="waiste", table="companies"))
+    assert ok(q("listTables", db="waiste")) in ({}, [])
+    ok(q("dropDb", db="waiste"))
+    assert ok(q("listDbs")) in ({}, [])
+    assert "invalid" in err(q("createDb", db="../etc"))
+
+
+def test_db_reads_version_1_tables(world):
+    comp, q = lua_db(world)
+    (comp.root / "data/waiste").mkdir(parents=True)
+    (comp.root / "data/waiste/companies.tbl").write_text(
+        '{columns={"name","owner"},nextId=3,rows={[1]={id=1,name="Acme",owner="Arne"},[2]={id=2,name="Bolt"}}}'
+    )
+    desc = ok(q("describe", db="waiste", table="companies"))
+    assert desc["columns"][0] == {"name": "name", "type": "text", "required": False, "unique": False}
+    assert desc["count"] == 2
+    ok(q("update", db="waiste", table="companies", id=2, values={"owner": "Steve"}))
+    assert ok(q("undo", db="waiste", table="companies"))["undone"]["op"] == "update"
+
+
+def test_db_recovers_interrupted_save(world):
+    comp, q = lua_db(world)
+    seed(q, world)
+    path = comp.root / "data/w/c.tbl"
+    good = path.read_text()
+    # crash after the old file became .bak and before .tmp was moved in
+    path.rename(str(path) + ".bak")
+    (comp.root / "data/w/c.tbl.tmp").write_text(good.replace("Acme", "Acme2"))
+    comp2, q2 = lua_db(world, cid=51)
+    shutil.rmtree(comp2.root / "data")
+    shutil.copytree(comp.root / "data", comp2.root / "data")
+    assert ok(q2("get", db="w", table="c", id=1))["name"] == "Acme2"
+    assert not (comp2.root / "data/w/c.tbl.tmp").exists()
+    assert not (comp2.root / "data/w/c.tbl.bak").exists()
+    # half written .tmp next to a good file is ignored
+    (comp2.root / "data/w/c.tbl.tmp").write_text("{rows={")
+    comp3, q3 = lua_db(world, cid=52)
+    shutil.rmtree(comp3.root / "data")
+    shutil.copytree(comp2.root / "data", comp3.root / "data")
+    assert ok(q3("get", db="w", table="c", id=1))["name"] == "Acme2"
+
+
+def test_db_disk_full_keeps_old_data(world):
+    comp, q = lua_db(world)
+    seed(q, world)
+    comp.fail_writes = True
+    assert "disk full" in err(q("insert", db="w", table="c", values={"name": "E"}))
+    comp.fail_writes = False
+    assert ok(q("list", db="w", table="c"))["total"] == 4
+
+
+def test_db_token(world):
+    comp, q = lua_db(world)
+    comp.lua.execute('settings.set("waiste.db.token", "secret")')
+    assert err(q("listDbs")) == "unauthorized"
+    assert ok(q("listDbs", token="secret")) in ({}, [])
+
+
+# app over rednet
+
+
+def test_app_end_to_end(world):
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    install(world, srv, "DBSRV")
+    pocket = world.computer(2, width=26, height=20)
+    pocket.attach("back", "modem")
+    install(world, pocket, "COMPS", user="Arne")
+    world.run(2)
+    screen = pocket.screen()
+    assert "companies (0)" in screen and "no entries yet" in screen, screen
+
+    def fill_form(*values):
+        pocket.key("n")
+        world.run(1)
+        for v in values:
+            pocket.key("enter")
+            world.run(0.5)
+            pocket.type(v + "\n")
+            world.run(0.5)
+            pocket.key("down")
+        pocket.key("s")
+        world.run(2)
+
+    fill_form("Acme Diesel", "Arne")
+    fill_form("Bolt Mining", "Steve")
+    assert "saved #2" in pocket.screen()
+    assert "companies (2)" in pocket.screen()
+
+    pocket.key("f")
+    world.run(0.5)
+    pocket.type("bolt\n")
+    world.run(2)
+    screen = pocket.screen()
+    assert "Bolt Mining" in screen and "Acme Diesel" not in screen, screen
+
+    data = srv.root / "data/waiste/companies.tbl"
+    assert "Steve" in data.read_text() and 'by="Arne"' in data.read_text()
+
+    # open row, delete, undo from the ... menu
+    pocket.key("enter")
+    world.run(1)
+    pocket.key("d")
+    world.run(0.5)
+    pocket.key("y")
+    world.run(2)
+    assert "deleted #2" in pocket.screen()
+    pocket.key("u")
+    world.run(0.5)
+    pocket.key("y")
+    world.run(2)
+    assert "undid delete #2" in pocket.screen(), pocket.screen()
+    assert "Bolt Mining" in pocket.screen()
+
+
+def test_app_browse_and_create_table(world):
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    install(world, srv, "DBSRV")
+    app = world.computer(3)
+    app.attach("back", "modem")
+    install(world, app, "DBAPP", user="Steve")
+    world.run(2)
+    assert "no databases" in app.screen()
+    app.key("n")
+    world.run(0.5)
+    app.type("shop\n")
+    world.run(2)
+    assert "created shop" in app.screen()
+    app.key("enter")
+    world.run(1)
+    app.key("n")
+    world.run(0.5)
+    app.type("items\n")
+    world.run(0.5)
+    app.type("name!,price:number,stock:number\n")
+    world.run(2)
+    assert "created items" in app.screen(), app.screen()
+    app.key("enter")
+    world.run(1)
+    app.key("c")
+    world.run(1)
+    screen = app.screen()
+    assert "price" in screen and "num" in screen, screen
+
+
+def test_client_library_pages(world):
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    install(world, srv, "DBSRV")
+    client = world.computer(9)
+    client.attach("back", "modem")
+    shutil.copytree(world.github_root, client.root, dirs_exist_ok=True)
+    (client.root / "prog.lua").write_text(
+        'package.path = "/waiste/lib/?.lua;" .. package.path\n'
+        'local db = assert(require("waistedb").connect())\n'
+        'local t = db:table("big", "rows")\n'
+        'assert(t:ensure("n:number"))\n'
+        'for i = 1, 230 do assert(t:insert({ n = i })) end\n'
+        'local all = assert(t:all({ where = { { "n", ">", 5 } } }))\n'
+        'print("count " .. #all)\n'
+    )
+    client.boot("prog.lua")
+    world.run(120, until=lambda: not client.on)
+    assert "count 225" in client.logs, client.logs[-5:]
+
+
+# monitors
+
+
+def test_status_board_and_display_render(world, tmp_path):
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    install(world, srv, "DBSRV")
+    disp = world.computer(2)
+    disp.attach("top", "modem")
+    disp.attach("monitor_0", "monitor", (164, 81))
+    install(world, disp, "DSPLY")
+    board = world.computer(3)
+    board.attach("top", "modem")
+    board.attach("monitor_0", "monitor", (164, 81))
+    install(world, board, "STATS")
+    siren = world.computer(4)
+    siren.attach("top", "modem")
+    install(world, siren, "SIREN")          # no speaker: shows up as an error
+    client = world.computer(5)
+    client.attach("back", "modem")
+    shutil.copytree(world.github_root, client.root, dirs_exist_ok=True)
+    (client.root / "load.lua").write_text(
+        'package.path = "/waiste/lib/?.lua;" .. package.path\n'
+        'local t = assert(require("waistedb").connect()):table("waiste", "companies")\n'
+        'assert(t:ensure("name!,owner"))\n'
+        'for i = 1, 400 do t:insert({ name = "c" .. i }) sleep(0.4 + (i % 7) / 10) end\n'
+    )
+    client.boot("load.lua")
+    world.run(240)
+    for comp in (srv, disp, board):
+        assert comp.on, comp.logs[-5:]
+        assert not any(line.startswith("ERROR") for line in comp.logs), comp.logs
+    text = "\n".join(row[0] for row in board.monitor_cells()[0])
+    assert "SERVICES" in text and "3/4 online" not in text and "4/4 online" in text
+    assert "no speaker attached" in text
+    assert "dbserver-1" in text and "display-2" in text
+    out = Path(__file__).resolve().parent / "out"
+    out.mkdir(exist_ok=True)
+    render_png(board, out / "status.png")
+    render_png(disp, out / "display.png")
+
+
+def render_png(comp, path):
+    from render import render_monitor
+    cells, palette = comp.monitor_cells()
+    render_monitor(cells, palette, path)

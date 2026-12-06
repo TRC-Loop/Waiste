@@ -1,0 +1,52 @@
+-- waiste command line
+--   waiste                 show code, version and update state
+--   waiste update [all]    check for updates now, "all" asks every computer
+--   waiste reboot all      reboot every computer
+--   waiste code            pick a different code (reboots)
+--   waiste uninstall       remove waiste from this computer
+package.path = "/waiste/lib/?.lua;" .. package.path
+local config = require("config")
+local update = require("update")
+local net = require("net")
+config.define()
+
+local args = { ... }
+local cmd, scope = args[1], args[2]
+
+local function broadcast(command)
+  if not net.open() then error("no modem attached", 0) end
+  rednet.broadcast({ cmd = command }, net.CONTROL)
+  print("sent " .. command .. " to every computer")
+end
+
+if cmd == nil then
+  local manifest = update.localManifest()
+  local code = config.get("waiste.role")
+  print(("code     %s"):format(code or "-"))
+  print(("program  %s"):format(manifest and code and manifest.roles[code] and manifest.roles[code].title or "-"))
+  print(("version  %s"):format(manifest and manifest.version or "-"))
+  print(("updates  %s from %s/%s"):format(config.get("waiste.autoUpdate") and "auto" or "off", config.get("waiste.repo"), config.get("waiste.ref")))
+elseif cmd == "update" then
+  if scope == "all" then broadcast("update") end
+  local changed, result = update.sync(config.get("waiste.role"))
+  if changed == nil then error(result, 0) end
+  print(changed == 0 and "up to date" or ("installed " .. changed .. " changes, rebooting"))
+  if changed > 0 then sleep(1) os.reboot() end
+elseif cmd == "reboot" and scope == "all" then
+  broadcast("reboot")
+  sleep(0.5)
+  os.reboot()
+elseif cmd == "code" then
+  config.set("waiste.role", nil)
+  os.reboot()
+elseif cmd == "uninstall" then
+  write("remove waiste from this computer? data in /data stays. (y/n) ")
+  if read() ~= "y" then return end
+  fs.delete("/waiste")
+  fs.delete("/startup.lua")
+  for name in pairs(config.DEFS) do settings.unset(name) end
+  settings.save()
+  print("removed")
+else
+  print("usage: waiste [update [all] | reboot all | code | uninstall]")
+end

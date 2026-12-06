@@ -1,4 +1,7 @@
--- air raid style siren, generated live and looped forever
+-- air raid style siren, generated live and looped
+-- set waiste.siren.side to only sound while that side has a redstone signal
+local config = require("config")
+
 local speaker = peripheral.find("speaker") or error("no speaker attached", 0)
 
 local CONFIG = {
@@ -10,12 +13,12 @@ local CONFIG = {
   volume = 3.0,         -- speaker volume, max 3.0
   chunkSeconds = 0.1,
   sampleRate = 48000,
-  redstoneSide = nil,   -- e.g. "back": only sound while that side has a signal
 }
 
 local TWO_PI = 2 * math.pi
 local phase = 0
 local sweepTime = 0
+local side = config.get("waiste.siren.side")
 
 -- frequency at a point in the sweep, eased so it lingers at the top and bottom
 local function frequencyAt(t)
@@ -44,7 +47,7 @@ local function nextChunk()
 end
 
 local function enabled()
-  return not CONFIG.redstoneSide or redstone.getInput(CONFIG.redstoneSide)
+  return not side or redstone.getInput(side)
 end
 
 local function play(buffer)
@@ -53,10 +56,19 @@ local function play(buffer)
   end
 end
 
+local function setSummary(text)
+  if waiste and waiste.info.summary ~= text then
+    waiste.info.summary = text
+    waiste.log(text)
+  end
+end
+
 while true do
   if enabled() then
+    setSummary("sounding")
     play(nextChunk())
   else
+    setSummary("silent")
     speaker.stop()
     phase, sweepTime = 0, 0
     os.pullEvent("redstone")

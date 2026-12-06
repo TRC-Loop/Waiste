@@ -1,0 +1,54 @@
+# tests the CC programs, then publishes cc/manifest.json. computers only install files listed
+# in the manifest, so nothing reaches them unless the tests passed.
+name: test and deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["cc/**", "tools/**", ".github/workflows/deploy.yml"]
+  pull_request:
+    paths: ["cc/**", "tools/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: install test tools
+        run: pip install lupa pytest pillow
+
+      - name: test
+        run: python -m pytest tools/test -q
+
+      - name: build manifest
+        run: python tools/manifest.py
+
+      - name: publish manifest
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          if git diff --quiet -- cc/manifest.json && git ls-files --error-unmatch cc/manifest.json >/dev/null 2>&1; then
+            echo "manifest unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cc/manifest.json
+          git commit -m "deploy: update manifest"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1

@@ -1,36 +1,138 @@
 # Waiste Industries
 
-Minecraft (CC: Tweaked) scripts and branding for Waiste Industries, CPG and Proton.
+Minecraft (CC: Tweaked) programs and branding for Waiste Industries, CPG and Proton.
 
-## cc/
+## Setup on a computer
 
-Each folder is one computer. Copy the files onto that computer with the same names.
+Every computer runs the same small runtime. You install it once, enter a 5 letter code, and from then on it updates itself from this repo.
 
-| Folder | Computer | Notes |
+```
+wget run https://raw.githubusercontent.com/TRC-Loop/Waiste/main/cc/install.lua
+```
+
+After the reboot it asks for the code. The DB app codes also ask for your name, which shows up in the DB history.
+
+| Code | Program | Needs |
 |---|---|---|
-| `display/` | advanced computer + 8x6 advanced monitor | slideshow: WAISTE INDUSTRIES, big clock, footer with time/date |
-| `siren/` | computer + speaker | air raid siren, optional redstone toggle (`redstoneSide`) |
-| `beep/` | computer + speaker | `startup.lua` note block beep, `sine.lua` generated tone |
-| `db/dbserver/` | computer + wireless/ender modem | WaisteDB server, stores data in `/data` |
-| `db/pocket/` | advanced wireless/ender pocket computer | WaisteDB app, browse and edit all tables |
-| `db/companies/` | advanced computer + modem | creates `waiste/companies`, runs the app pinned to it |
+| `DBSRV` | WaisteDB server, data in `/data` | computer + wireless/ender modem |
+| `DBAPP` | WaisteDB app, browse and edit everything | advanced (pocket) computer + modem |
+| `COMPS` | WaisteDB app pinned to `waiste/companies` | advanced (pocket) computer + modem |
+| `STATS` | status board: every computer, DB load, events, clock | advanced computer + advanced monitor (8x6 best) + modem |
+| `DSPLY` | slideshow: WAISTE INDUSTRIES, big clock, footer | advanced computer + advanced monitor 8x6 |
+| `SIREN` | air raid siren | computer + speaker |
+| `BEEPS` | beep on start and on redstone pulses | computer + speaker |
 
-WaisteDB: set the same `token` in `dbserver`, `dbapp` (both copies). rednet is not encrypted, the token only stops casual tampering.
+The modem is optional for `DSPLY`, `SIREN` and `BEEPS`. Without one, the computer still updates itself but doesn't show up on the status board and doesn't get `update all`.
 
-WaisteDB protocol (rednet, protocol `waistedb`, host `waistedb`): request `{ op, token, reqId, db, table, id, values, columns }`, reply `{ ok, data | err, reqId }`.
-Ops: `ping`, `listDbs`, `createDb`, `listTables`, `createTable` (also adds missing columns), `describe`, `list`, `get`, `insert`, `update`, `delete`.
+An existing `startup.lua` is moved to `startup.old.lua`. The DB server keeps the existing `/data` and reads tables from the old version.
 
-Storage: default 1 MB per computer (`computer_space_limit` in `serverconfig/computercraft-server.toml`).
+Requirements: http must be enabled in the CC config (it is by default), and this repo must be public, because the computers download from `raw.githubusercontent.com` without credentials.
+
+### Updates
+
+- Every computer checks for updates every 5 minutes and on every boot. A server-type program installs the update and reboots. The apps (`DBAPP`, `COMPS`) say "update ready" and install it when you quit.
+- `waiste update all` on any computer with a modem tells every computer to check now.
+- GitHub caches raw files for up to 5 minutes. Every download is checked against the manifest hash, and an old copy is never installed. That computer just tries again at the next check.
+
+Command line (press ctrl+t to get to the shell):
+
+```
+waiste                 code, version, update source
+waiste update [all]    check now, "all" asks every computer
+waiste reboot all      reboot every computer
+waiste code            pick a different code (removes the old program's files)
+waiste uninstall       remove waiste, /data stays
+```
+
+### Settings
+
+Set with `set <name> <value>` in the shell (the CC settings API), and see the descriptions with `set`.
+
+| Setting | Default | |
+|---|---|---|
+| `waiste.user` | | your name in the DB history |
+| `waiste.autoUpdate` | `true` | |
+| `waiste.updateInterval` | `300` | seconds |
+| `waiste.ref` | `main` | branch to update from, e.g. a test branch |
+| `waiste.utcOffset` | | hours added to UTC for all clocks. If unset, the server's clock is used. No automatic summer time |
+| `waiste.db.dataDir` | `/data` | e.g. `/disk/data` to store on a disk drive |
+| `waiste.db.history` | `100` | changes kept per table for undo |
+| `waiste.db.token` | empty | optional shared token, empty turns it off. Must match on server and apps |
+| `waiste.display.slideSeconds` | `6` | |
+| `waiste.display.scale`, `waiste.status.scale` | `0.5` | monitor text scale |
+| `waiste.siren.side` | | only sound while this side has redstone |
+| `waiste.beep.side` | | beep on each redstone pulse on this side |
+| `waiste.beep.mode` | `note` | `note` or `sine` |
+
+## WaisteDB
+
+The app has these features:
+
+- **Search, filter, sort, pages:** Find searches every column. Filter takes a column, an operator (contains, =, not =, <, >, <=, >=) and a value, and filters stack. Sort works on any column in either direction. Pages hold 50 rows.
+- **Columns:** each column has a type (text, number, yes/no) and can be required and/or unique. You can add, rename, retype or drop a column. A type change converts every row first, and if any row fails the conversion nothing changes.
+- **Tables and databases:** create, rename and drop them.
+- **History and undo:** every row change is logged with who made it, when, and the before and after values. Undo reverts the newest row change. Undo stops at a schema change (a column or table change), because older row snapshots no longer match the columns.
+
+Column syntax, used for new tables, the Add column dialog and the client library: `name!,email*,employees:number,active:bool`. `!` means required, `*` means unique, and the type is `text` if you leave it out.
+
+On disk, a database is a folder and a table is one file. Each write goes to a `.tmp` file first, and the old file is kept as `.bak` until the new one is in place. After a crash, the server loads whichever of the three is intact, so at most the last write is lost. When the disk is full, the write fails and the old data stays.
+
+Limits: the default CC disk is 1 MB per computer (`computer_space_limit` in `serverconfig/computercraft-server.toml`), or use a disk drive via `waiste.db.dataDir`. Values are at most 256 characters, and each table is rewritten in full on every write. That's fine up to a few thousand rows per table. Beyond that, split the data into more tables.
+
+Security: rednet is not encrypted and the server accepts every computer. That's fine on a server with friends. Anyone with a modem and the protocol name can read and change the data. The optional token only stops accidents, because anyone listening on rednet can read it.
+
+### Client library
+
+Other programs on a waiste computer can use the DB through `waiste/lib/waistedb.lua`:
+
+```lua
+package.path = "/waiste/lib/?.lua;" .. package.path
+local waistedb = require("waistedb")
+local db = assert(waistedb.connect())
+local companies = db:table("waiste", "companies")
+companies:ensure("name!,owner,employees:number")
+assert(companies:insert({ name = "Acme", employees = 12 }))
+local page = assert(companies:list({ search = "acme", sort = "name", limit = 10 }))
+for _, row in ipairs(page.rows) do print(row.id, row.name) end
+local all = companies:all({ where = { { "employees", ">", 5 } } })
+```
+
+Every call returns the data, or `nil` and an error.
+
+### Protocol
+
+rednet protocol `waistedb`, server hosts as `waistedb`. Request `{ op, reqId, user, token, db, table, ... }`, reply `{ ok, data | err, reqId }`.
+
+| Op | Fields | Returns |
+|---|---|---|
+| `ping`, `stats` | | version / request and row counts |
+| `listDbs`, `createDb`, `dropDb`, `renameDb` | `db`, `to` | |
+| `listTables` | `db` | `{ name, rows, columns }` per table |
+| `createTable` | `columns` (specs) | also adds missing columns to an existing table |
+| `dropTable`, `renameTable`, `describe` | `to` | |
+| `addColumn`, `renameColumn`, `dropColumn`, `alterColumn` | `column`, `to`, `type`, `required`, `unique` | columns |
+| `list` | `search`, `where = {{col, op, value}}`, `sort`, `desc`, `offset`, `limit` (max 200) | `{ rows, total, offset }` |
+| `get`, `insert`, `update`, `delete` | `id`, `values` | row |
+| `history`, `undo` | `offset`, `limit` | `{ entries, total }` / `{ undone }` |
+
+Every computer also broadcasts its status on `waiste_status` every 10 s, and listens on `waiste_ctl` for `{ cmd = "update" | "reboot", target = id | code | nil }`.
+
+## Repo layout
+
+- `cc/`: mirrors the computer's disk. `cc/waiste/...` is installed to `/waiste/...`.
+  - `roles.json`: codes, and the files each code needs
+  - `manifest.json`: generated by CI, don't edit it by hand
+  - `waiste/boot.lua`: runtime (code prompt, updates, restart after crashes, status broadcast)
+  - `waiste/lib/`: shared libraries, `waiste/roles/`: one file per program
+- `tools/manifest.py`: builds `cc/manifest.json`
+- `tools/test/`: a small CC emulator (Lua 5.2 via `lupa`) that runs several computers with rednet and a fake GitHub, plus end-to-end tests. `python3 -m pytest tools/test`. Monitor previews end up in `tools/test/out/`.
+- `.github/workflows/deploy.yml`: on every push to `main` it runs the tests, and only if they pass it rebuilds and commits `cc/manifest.json`. The computers only install what the manifest lists, so untested code never reaches them.
+
+To add a program: put it in `cc/waiste/roles/`, add a code to `cc/roles.json`, and push.
 
 ## branding/
 
-`logos/` full logos, `symbols/` symbols only. SVG and PNG, each on the dark background and transparent.
-Colours: bg `#0D1117`, text `#EDEFF2`, accent `#8BC34A`, dim `#6E7681`. Font: built in 5x7 pixel font (same as the CC display).
+`logos/` holds the full logos and `symbols/` the symbols alone. Each is in SVG and PNG, on the dark background and transparent.
+Colours: bg `#0D1117`, text `#EDEFF2`, accent `#8BC34A`, dim `#6E7681`. Font: the 5x7 pixel font from `cc/waiste/lib/pixel.lua`.
 
-## tools/
-
-Python helpers used to build and test (paths inside are absolute from the original session, adjust before use).
-
-- `cpg.py`, `logos.py`, `symbols.py`: generate the logos and symbols (needs `rsvg-convert` for PNG)
-- `sim.py`: runs a CC monitor script against stubbed CC APIs and renders a PNG preview (needs `lupa`, `Pillow`)
-- `simdb.py`: runs dbserver + dbapp together headless and prints the screens
+`tools/cpg.py`, `tools/logos.py` and `tools/symbols.py` generated them. They import a module from `/home/claude/logo`, which was not in the upload, so they don't run as they are.

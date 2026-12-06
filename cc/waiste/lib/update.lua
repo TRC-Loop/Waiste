@@ -1,0 +1,143 @@
+-- keeps this computer's files in step with cc/manifest.json on github
+local config = require("config")
+local hash = require("hash")
+
+local M = {}
+
+M.STATE = "/waiste/state"
+M.MANIFEST = "/waiste/manifest.json"
+
+local function readFile(path)
+  if not fs.exists(path) then return nil end
+  local file = fs.open(path, "rb")
+  local text = file.readAll()
+  file.close()
+  return text
+end
+
+local function writeFile(path, text)
+  local file, err = fs.open(path, "wb")
+  if not file then error(path .. ": " .. tostring(err), 0) end
+  file.write(text)
+  file.close()
+end
+
+function M.baseUrl()
+  return ("https://raw.githubusercontent.com/%s/%s/cc/"):format(config.get("waiste.repo"), config.get("waiste.ref"))
+end
+
+-- the query string asks github's cache for a fresh copy, the hash check catches it when it does not
+local function fetch(path)
+  if not http then return nil, "http is disabled in the CC config" end
+  local res, err = http.get(M.baseUrl() .. path .. "?t=" .. os.epoch("utc"), nil, true)
+  if not res then return nil, err end
+  local body = res.readAll()
+  res.close()
+  return body
+end
+
+local function parseManifest(text)
+  local manifest = text and textutils.unserializeJSON(text)
+  if type(manifest) ~= "table" or type(manifest.files) ~= "table" or type(manifest.roles) ~= "table" then
+    return nil
+  end
+  return manifest
+end
+
+function M.localManifest()
+  return parseManifest(readFile(M.MANIFEST))
+end
+
+function M.fetchManifest()
+  local body, err = fetch("manifest.json")
+  if not body then return nil, err end
+  local manifest = parseManifest(body)
+  if not manifest then return nil, "manifest is broken" end
+  return manifest, body
+end
+
+-- core files plus the files of one role
+function M.filesFor(manifest, code)
+  local list, seen = {}, {}
+  local function add(path)
+    if path and not seen[path] then
+      seen[path] = true
+      list[#list + 1] = path
+    end
+  end
+  for _, path in ipairs(manifest.core) do add(path) end
+  local role = code and manifest.roles[code]
+  if role then
+    for _, path in ipairs(role.files or {}) do add(path) end
+    add(role.main)
+  end
+  return list
+end
+
+function M.loadState()
+  local state = textutils.unserialize(readFile(M.STATE) or "")
+  if type(state) ~= "table" or type(state.files) ~= "table" then state = { files = {} } end
+  return state
+end
+
+local function discard(staged)
+  for _, path in ipairs(staged) do
+    if fs.exists("/" .. path .. ".new") then fs.delete("/" .. path .. ".new") end
+  end
+end
+
+local function download(manifest, wanted, state, staged)
+  for _, path in ipairs(wanted) do
+    local want = manifest.files[path]
+    if not want then error("manifest has no hash for " .. path, 0) end
+    if state.files[path] ~= want or not fs.exists("/" .. path) then
+      local body, err = fetch(path)
+      if not body then error(path .. ": " .. tostring(err), 0) end
+      if hash.of(body) ~= want then error(path .. ": github sent an old copy, retrying later", 0) end
+      writeFile("/" .. path .. ".new", body)
+      staged[#staged + 1] = path
+    end
+  end
+end
+
+-- downloads everything that changed, installs it only if every download worked
+-- returns the number of changed files, or nil and an error
+function M.sync(code)
+  local manifest, raw = M.fetchManifest()
+  if not manifest then return nil, raw end
+  if code and not manifest.roles[code] then return nil, "unknown code " .. code end
+
+  local state = M.loadState()
+  local wanted = M.filesFor(manifest, code)
+  local staged = {}
+  local ok, err = pcall(download, manifest, wanted, state, staged)
+  if not ok then
+    discard(staged)
+    return nil, err
+  end
+
+  for _, path in ipairs(staged) do
+    local target = "/" .. path
+    if fs.exists(target) then fs.delete(target) end
+    fs.move(target .. ".new", target)
+    state.files[path] = manifest.files[path]
+  end
+
+  -- files of a previous code are removed, everything else on the computer is left alone
+  local keep = {}
+  for _, path in ipairs(wanted) do keep[path] = true end
+  local removed = 0
+  for path in pairs(state.files) do
+    if not keep[path] then
+      if fs.exists("/" .. path) then fs.delete("/" .. path) end
+      state.files[path] = nil
+      removed = removed + 1
+    end
+  end
+
+  writeFile(M.STATE, textutils.serialize(state))
+  writeFile(M.MANIFEST, raw)
+  return #staged + removed, manifest
+end
+
+return M

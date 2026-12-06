@@ -1,0 +1,42 @@
+-- beeps once on start, and on every redstone pulse if waiste.beep.side is set
+-- waiste.beep.mode: "note" (note block sound) or "sine" (generated tone)
+local config = require("config")
+
+local speaker = peripheral.find("speaker") or error("no speaker attached", 0)
+
+local NOTE = { instrument = "bit", volume = 1.0, pitch = 18 }
+local SINE = { frequency = 880, duration = 0.2, amplitude = 100, sampleRate = 48000 }
+
+local side = config.get("waiste.beep.side")
+local count = 0
+
+local function sineBuffer()
+  local buffer = {}
+  for i = 1, math.floor(SINE.sampleRate * SINE.duration) do
+    buffer[i] = math.floor(math.sin(2 * math.pi * SINE.frequency * i / SINE.sampleRate) * SINE.amplitude)
+  end
+  return buffer
+end
+
+local sine = sineBuffer()
+
+local function beep()
+  if config.get("waiste.beep.mode") == "sine" then
+    while not speaker.playAudio(sine) do os.pullEvent("speaker_audio_empty") end
+  else
+    speaker.playNote(NOTE.instrument, NOTE.volume, NOTE.pitch)
+  end
+  count = count + 1
+  if waiste then waiste.info.summary = ("%d beeps"):format(count) end
+end
+
+beep()
+if not side then return end
+
+local last = redstone.getInput(side)
+while true do
+  os.pullEvent("redstone")
+  local now = redstone.getInput(side)
+  if now and not last then beep() end
+  last = now
+end

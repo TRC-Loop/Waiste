@@ -1,0 +1,209 @@
+-- waiste runtime: runs the program picked by the 5 letter code, keeps it updated,
+-- restarts it when it crashes and broadcasts its status for the status board
+package.path = "/waiste/lib/?.lua;" .. package.path
+
+local config = require("config")
+local update = require("update")
+local net = require("net")
+local clock = require("clock")
+
+config.define()
+
+local RESTART_DELAY = 5
+local UPDATE_JITTER = 5
+
+local code, role, manifest
+local started = clock.nowMs()
+
+-- what the running program sees as the global `waiste`
+local api = {
+  info = {},            -- shown on the status board, `summary` is the one line text
+  state = "starting",   -- ok, error, idle
+  updateReady = false,  -- interactive programs restart themselves when this turns true
+}
+
+function api.log(text)
+  if role and role.interactive then return end
+  print(("%s %s"):format(clock.date("%H:%M:%S"), text))
+end
+
+-- first start
+
+local function askCode(roles)
+  term.setBackgroundColour(colours.black)
+  term.setTextColour(colours.white)
+  term.clear()
+  term.setCursorPos(1, 1)
+  print("WAISTE setup")
+  print("")
+  local codes = {}
+  for c in pairs(roles) do codes[#codes + 1] = c end
+  table.sort(codes)
+  for _, c in ipairs(codes) do print(("%s  %s"):format(c, roles[c].title)) end
+  print("")
+  while true do
+    write("code: ")
+    local answer = (read() or ""):upper():gsub("%s", "")
+    if roles[answer] then return answer end
+    printError("unknown code")
+  end
+end
+
+local function askUser()
+  write("your name (for the db history): ")
+  local name = read() or ""
+  if name ~= "" then config.set("waiste.user", name) end
+end
+
+local function setup()
+  local fresh, err = update.fetchManifest()
+  local list = fresh or update.localManifest()
+  if not list then error("can not reach github: " .. tostring(err), 0) end
+  code = askCode(list.roles)
+  config.set("waiste.role", code)
+  if list.roles[code].interactive and not config.get("waiste.user") then askUser() end
+  if not os.getComputerLabel() then os.setComputerLabel(("%s-%d"):format(list.roles[code].name, os.getComputerID())) end
+end
+
+-- updates
+
+local function checkUpdate()
+  local changed, result = update.sync(code)
+  if changed == nil then
+    api.updateError = result
+    api.log("update failed: " .. tostring(result))
+    return
+  end
+  api.updateError = nil
+  manifest = result
+  if changed > 0 then
+    if role.interactive then
+      api.updateReady = true
+    else
+      api.log("update installed, rebooting")
+      sleep(1)
+      os.reboot()
+    end
+  end
+end
+
+local function updateLoop()
+  while true do
+    sleep(config.get("waiste.updateInterval"))
+    if config.get("waiste.autoUpdate") then checkUpdate() end
+  end
+end
+
+-- remote control: waiste update all / waiste reboot all
+
+local function controlLoop()
+  if not rednet.isOpen() then os.pullEvent("waiste_never") end
+  while true do
+    local _, msg = rednet.receive(net.CONTROL)
+    if type(msg) == "table" and (msg.target == nil or msg.target == os.getComputerID() or msg.target == code) then
+      if msg.cmd == "update" then
+        sleep(math.random() * UPDATE_JITTER)
+        checkUpdate()
+      elseif msg.cmd == "reboot" then
+        os.reboot()
+      end
+    end
+  end
+end
+
+-- status broadcast
+
+local function statusPacket()
+  return {
+    id = os.getComputerID(),
+    label = os.getComputerLabel(),
+    code = code,
+    title = role.title,
+    version = manifest and manifest.version,
+    uptime = (clock.nowMs() - started) / 1000,
+    state = api.state,
+    error = api.error,
+    summary = api.info.summary,
+    info = api.info,
+    free = fs.getFreeSpace("/"),
+    updateError = api.updateError,
+    updateReady = api.updateReady,
+  }
+end
+
+local function statusLoop()
+  if not rednet.isOpen() then os.pullEvent("waiste_never") end
+  while true do
+    rednet.broadcast(statusPacket(), net.STATUS)
+    sleep(config.get("waiste.statusInterval"))
+  end
+end
+
+-- the program itself
+
+local function resetTerm()
+  term.redirect(term.native())
+  for i = 0, 15 do term.setPaletteColour(2 ^ i, term.nativePaletteColour(2 ^ i)) end
+  term.setBackgroundColour(colours.black)
+  term.setTextColour(colours.white)
+  term.clear()
+  term.setCursorPos(1, 1)
+end
+
+local function banner()
+  resetTerm()
+  term.setTextColour(colours.lime)
+  print(("WAISTE %s (%s)"):format(role.title, code))
+  term.setTextColour(colours.lightGrey)
+  print(("#%d  version %s"):format(os.getComputerID(), manifest and manifest.version or "?"))
+  term.setTextColour(colours.white)
+end
+
+local function supervisor()
+  while true do
+    if not role.interactive then banner() end
+    api.state, api.error = "ok", nil
+    local env = setmetatable({ waiste = api }, { __index = _ENV })
+    local fn, loadErr = loadfile("/" .. role.main, nil, env)
+    local ok, err
+    if fn then ok, err = pcall(fn, table.unpack(role.args or {})) else ok, err = false, loadErr end
+    if api.updateReady then os.reboot() end
+    if err == "Terminated" then error("Terminated", 0) end
+    if ok and not role.interactive then
+      api.state = "idle"
+      os.pullEvent("waiste_never")
+    elseif not ok then
+      api.state, api.error = "error", tostring(err)
+      resetTerm()
+      printError(err)
+      print(("restarting in %ds, ctrl+t for the shell"):format(RESTART_DELAY))
+      sleep(RESTART_DELAY)
+    end
+  end
+end
+
+local function main()
+  net.open()
+  code = config.get("waiste.role")
+  if not code then setup() end
+
+  print("checking for updates...")
+  local changed, result = update.sync(code)
+  if changed == nil then
+    printError("update failed: " .. tostring(result))
+    sleep(2)
+  elseif changed > 0 then
+    print("installed " .. changed .. " changes, rebooting")
+    sleep(1)
+    os.reboot()
+  end
+
+  manifest = update.localManifest()
+  role = manifest and manifest.roles[code]
+  if not role or not fs.exists("/" .. role.main) then
+    error(("program for %s is not installed, check http and reboot"):format(code), 0)
+  end
+  parallel.waitForAny(supervisor, updateLoop, controlLoop, statusLoop)
+end
+
+main()
