@@ -29,6 +29,7 @@
    "title": "Worm"
   }
  },
+ "commit": "a401e47a30654089aa012eddf8f6d28894c70c51",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
