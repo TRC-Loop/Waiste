@@ -7,9 +7,10 @@ How the computers talk to each other: local networks (LAN), the internet over en
 | LAN on wired modems | works |
 | Router + firewall (`ROUTR`) | works |
 | Wireless router (`WLESS`), ender modem away from the router | works |
-| Addresses + central address server (DHCP) | planned, design below |
-| Routing between bases | planned |
-| DNS | planned |
+| Static addresses from the central address server (`DHCPS`) | works |
+| DNS server with domains (`DNSRV`) | works |
+| WaisteDB by DNS name (a friend's DB) | works |
+| Routing between bases (LAN to LAN) | planned |
 | Websites | planned |
 
 ## The basics: what CC modems can and can't do
@@ -93,53 +94,90 @@ Limits, honestly:
 
 - An open service is open to **everyone** on the server. The router can't tell your friends from anyone else, because sender ids can be faked. If that matters, set `waiste.db.token` on the DB server and give the token to your friends. But the token travels in the clear over ender modems, so it keeps out the casual, not someone who reads channel 65533.
 - Only request/answer services that send a `reqId` can be forwarded (WaisteDB does). That's how the router knows where an answer goes.
-- LAN computers can't reach the internet yet (outgoing traffic, NAT). That comes with addresses and routing between bases.
+- The router relays DHCP and DNS for its LAN and lets in only the answers to requests it sent itself. Other outgoing traffic from LAN computers (NAT) comes with routing between bases.
 
 ### Why the router doesn't just open its ender modem for rednet
 
 CC's rednet turns **every** message arriving on a rednet-open modem into a rednet message for all programs on that computer. A router with a normally opened ender modem would pass `waiste reboot all` from anyone straight to its own control loop. The router (and the wireless router) instead open only channel 65533, which every rednet send also goes out on, and look at each frame themselves. Don't "fix" this by calling `rednet.open` on the ender modem.
 
-## Addresses (planned): the central address server (DHCP)
+## Setting up the central servers
 
-Every computer gets a **static** address that says where it is. The format looks like IPv4, four numbers from 0 to 255:
+The central base is base 1: the servers everyone uses. All on one cable:
+
+| Computer | Code | Needs | Address |
+|---|---|---|---|
+| DNS DB | `DBSRV` | wired modem | `10.1.0.4` |
+| DNS | `DNSRV` | wired modem | `10.1.0.3` |
+| DHCP 01 | `DHCPS` | wired modem | `10.1.0.2` |
+| Central router | `ROUTR` | wired modem + ender modem (or a `WLESS`) | `100.1.0.1` / `10.1.0.1` |
+
+1. Wired modems on all four (right-click each, it turns red), one cable. Only the router gets an ender modem, **directly on a side** of the computer.
+2. Install in this order: DNS DB, DHCP 01, DNS, central router. On each: `wget run https://raw.githubusercontent.com/TRC-Loop/Waiste/main/cc/install.lua` and pick the code.
+3. On the central router, open only DHCP and DNS to the internet, **not** the DNS DB:
+   ```
+   set waiste.router.expose waiste_dhcp,waiste_dns
+   reboot
+   ```
+   With the default `auto` everyone on the server could edit the address list. The router warns about this in its log.
+4. Done. Every computer gets its address within a minute, other bases' routers get their base number from DHCP 01 over the internet.
+
+The DHCP and DNS servers keep everything in memory and reload from the DNS DB every 30 to 60 seconds. If the DNS DB is down, known addresses and domains still work; only new ones wait.
+
+## Addresses
+
+Every computer gets a **static** address that says where it is. It looks like IPv4, four numbers from 0 to 255:
 
 ```
 100.N.0.1      the router of base N, its internet address
-10.N.0.H       computer H in base N (LAN), H = 2..254
-10.N.0.1       the router again, its LAN address
+10.N.0.1       the same router on its LAN
+10.N.0.H       computer H in base N, H = 2..254
 ```
 
-`N` is the base number, the same in both. `10.7.0.12` is computer 12 in base 7, and from outside you reach base 7 through `100.7.0.1`. Room for 254 bases with 253 computers each.
+`N` is the base number, the same in both. `10.7.0.12` is computer 12 in base 7, from outside you reach base 7 through `100.7.0.1`. Room for 254 bases with 253 computers each. In base 1, `.2` to `.4` are kept for DHCP, DNS and the DNS DB.
 
-The central services are base 1:
+How it works:
 
-| Address | Computer |
-|---|---|
-| `100.1.0.1` | central router (internet side) |
-| `10.1.0.1` | central router (LAN side) |
-| `10.1.0.2` | DHCP 01, the central address server |
-| `10.1.0.3` | DNS |
-| `10.1.0.4` | DNS DB (a WaisteDB server with the DNS records) |
-
-How addresses are handed out:
-
-1. A new router asks the central address server (through the internet, the central router exposes `dhcp`) for a base number. It gets `N` and keeps it.
-2. A computer on a LAN asks its router. The router asks the central server for the next `H` in its base (DHCP relay, like real networks) and keeps a copy, so the base still works when the central server is down.
-3. **Every address is static.** It is tied to the CC computer id and never expires or changes: not on a reboot, a code change, or when the computer is off for a week. CC ids don't change, so neither does the address. An address is only freed when you delete it by hand.
-4. **The address list lives in WaisteDB**, on the DNS DB server, database `network`:
+1. A router starts and asks DHCP 01 for a base number: on its own cable (the central router, which gets 1) or over the internet through the central router. It keeps it in `waiste.router.base`.
+2. Every computer asks for its address at boot and every 10 minutes. Behind a router the router relays the request to DHCP 01 and adds its base number (like DHCP relay in real networks). The address is saved in `waiste.address`, shown by `waiste` in the shell, on the status board and in TRMNL.
+3. **Every address is static.** It is tied to the CC computer id: a reboot, a code change or a week offline doesn't change it. A computer only gets a new address when it moves to another base. To free one, delete the row with the DB app.
+4. Everything is in WaisteDB on the DNS DB, database `network`:
 
 | Table | Columns |
 |---|---|
-| `bases` | `n:number!*` (base number), `router:number*` (router id), `name`, `added` |
-| `hosts` | `address!*`, `computer:number*`, `base:number`, `label`, `code`, `added` |
+| `bases` | `n` (base number), `router` (router id), `name`, `added` |
+| `hosts` | `address`, `computer` (id), `base`, `label`, `code`, `added` |
+| `domains` | `name`, `address`, `note`, `added` |
 
-   The address server reads and writes these with the normal client library, so you can see, search and fix addresses with the WaisteDB app (`DBAPP`), and the DB history and undo work for them too. The address server keeps a copy in memory and hands out known addresses even when the DB is briefly down. It only needs the DB for new addresses.
+   Browse, search and fix them with the DB app (`DBAPP`) on the central cable. DB history and undo work as for any table.
 
-Honest note: inside one LAN, CC already delivers messages by computer id, so addresses add nothing there. They matter for **routing between bases** (a computer in base 2 talks to `10.7.0.12`, router 2 passes it to router 7, router 7's firewall decides) and as what **DNS** names point to.
+A computer with its own ender modem and no router gets no address: put it behind a router.
 
-## DNS (planned)
+Honest note: inside one LAN, CC already delivers messages by computer id, so addresses add nothing there. They matter for DNS (a name points to `100.N.0.1`, the router forwards to the service) and later for routing between bases.
 
-Names instead of addresses: `db.waiste` → `100.7.0.1:waistedb`. The DNS server keeps a copy of all records in memory, so it still answers when the DNS DB is down. Records are edited with the normal WaisteDB app on the DNS DB.
+## DNS
+
+Domains are added **on the DNS computer's screen** and nowhere else: `+ add a domain`, type the name (e.g. `shop.waiste`), then the address (e.g. `100.2.0.1`, the router of base 2). Select a domain to delete it.
+
+Anyone can read them, inside or outside:
+
+| Request | Answer |
+|---|---|
+| `resolve { name = "shop.waiste" }` | `{ name, address = "100.2.0.1", id = 22 }` |
+| `reverse { address = "100.2.0.1" }` | `{ names = { "shop.waiste" } }` |
+| `list {}` | `{ domains = { ... } }` |
+
+`id` is the CC computer to send to: for `100.N.0.1` the router of base N, which forwards to the service on its LAN.
+
+```lua
+local rpc = require("rpc")
+local r = rpc.call("waiste_dns", "dns", "resolve", { name = "shop.waiste" })
+-- a friend's WaisteDB by name, through their router:
+local db = require("waistedb").connect({ name = "shop.waiste" })
+```
+
+For the DB app on a computer: `set waiste.db.name shop.waiste`.
+
+Limits, honestly: DHCP and DNS answers over the internet can be faked like everything on ender modems, and anyone can claim any computer id when asking for an address. Fine among friends, not a security boundary.
 
 ## Websites (planned)
 

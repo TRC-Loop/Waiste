@@ -23,6 +23,8 @@ After the reboot it asks for the code. The DB app codes also ask for your name, 
 | `IMAGE` | picture frame: shows a picture from `images/` | advanced computer + advanced monitor (8x6 best) |
 | `ROUTR` | router + firewall between your LAN (cable) and the internet (ender modem), live traffic log | computer + wired modem + ender modem (or a `WLESS`) |
 | `WLESS` | wireless router: the ender modem of a router, placed somewhere else on the cable | computer + wired modem + ender modem |
+| `DHCPS` | central address server: a static address for every computer, stored in WaisteDB | computer + wired modem (central base) |
+| `DNSRV` | DNS server: domains are added on its screen, anyone can look them up | computer + wired modem (central base) |
 | `SIREN` | air raid siren | computer + speaker |
 | `BEEPS` | beep on start and on redstone pulses | computer + speaker |
 
@@ -62,6 +64,7 @@ Set with `set <name> <value>` in the shell (the CC settings API), and see the de
 
 | Setting | Default | |
 |---|---|---|
+| `waiste.db.name` | | DNS name of the WaisteDB to use, e.g. `shop.waiste` for a friend's DB. Empty: the one on this network |
 | `waiste.url` | | link of the script for the `URL` code |
 | `waiste.user` | | your name in the DB history |
 | `waiste.autoUpdate` | `true` | |
@@ -112,7 +115,7 @@ Quality: a monitor has 16 colours and each 2x3 pixel block holds 2 of them. The 
 
 Ender modems are public: everyone on the server can read and fake everything sent over them. Keep your computers on **wired modems only** (the LAN), and give one computer the ender modem: the router (`ROUTR`). It never lets in waiste's control traffic (`reboot all` and so on), lets in the services your LAN computers host (like WaisteDB, or only the ones in `waiste.router.expose`), and shows every packet live. The ender modem must sit directly on the computer, not on a cable or a wired modem block. The ender modem can also sit on a separate wireless router (`WLESS`) on the same cable.
 
-Everything about it, plus the address plan (static addresses from a central address server that stores them in WaisteDB), DNS and websites: [docs/network.md](docs/network.md).
+Every computer gets a static address from the central address server (`DHCPS`), e.g. `10.2.0.5`, and the DNS server (`DNSRV`) turns names like `shop.waiste` into addresses. `waiste` in the shell shows a computer's address. Setup of the central servers, the address plan and the security notes: [docs/network.md](docs/network.md).
 
 ## WaisteDB
 

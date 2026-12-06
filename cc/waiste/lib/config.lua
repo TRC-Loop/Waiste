@@ -34,6 +34,9 @@ M.DEFS = {
   ["waiste.router.rateLimit"] = { type = "number", default = 30, description = "requests per 10 seconds one internet computer may send" },
   ["waiste.router.uplink"] = { type = "number", description = "id of the wireless router (WLESS) a router without ender modem uses, set on first start" },
   ["waiste.uplink.router"] = { type = "number", description = "id of the router this wireless router belongs to, unset to give it to another router" },
+  ["waiste.address"] = { type = "string", description = "this computer's address from the DHCP server, e.g. 10.2.0.5 (set automatically)" },
+  ["waiste.router.base"] = { type = "number", description = "base number from the central DHCP server (set automatically)" },
+  ["waiste.db.name"] = { type = "string", description = "DNS name of the WaisteDB to use, e.g. shop.waiste. empty: the one on this network" },
   ["waiste.beep.mode"] = { type = "string", default = "note", description = "note or sine" },
 }
 

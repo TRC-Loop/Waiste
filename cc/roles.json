@@ -8,7 +8,8 @@
     "waiste/lib/net.lua",
     "waiste/lib/clock.lua",
     "waiste/lib/update.lua",
-    "waiste/lib/picker.lua"
+    "waiste/lib/picker.lua",
+    "waiste/lib/rpc.lua"
   ],
   "roles": {
     "DBSRV": {
@@ -102,6 +103,24 @@
       "name": "wless",
       "title": "Wireless router",
       "main": "waiste/roles/wless.lua",
+      "quiet": true
+    },
+    "DHCPS": {
+      "name": "dhcp",
+      "title": "Address server (DHCP)",
+      "main": "waiste/roles/dhcp.lua",
+      "files": [
+        "waiste/lib/waistedb.lua"
+      ],
+      "quiet": true
+    },
+    "DNSRV": {
+      "name": "dns",
+      "title": "DNS server",
+      "main": "waiste/roles/dns.lua",
+      "files": [
+        "waiste/lib/waistedb.lua"
+      ],
       "quiet": true
     }
   }

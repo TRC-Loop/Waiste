@@ -661,7 +661,7 @@ def test_setup_list_scrolls_on_pocket(world):
     world.run(3)
     screen = pocket.screen()
     assert "BEEPS" in screen and "STATS" not in screen, screen
-    for _ in range(8):
+    for _ in range(12):
         pocket.key("down")
     world.run(0.5)
     assert "STATS" in pocket.screen() or "SIREN" in pocket.screen()
@@ -886,7 +886,7 @@ def test_router_rate_limit(world):
 def test_router_through_a_wireless_router(world):
     srv, router, friend = base_with_router(world, expose="waistedb", uplink=True)
     antenna = world.computers[3]
-    assert "internet: wireless router #3" in router.screen(), router.screen()
+    assert "via wireless router #3" in router.screen(), router.screen()
     assert "router        #2" in antenna.screen(), antenna.screen()
     run_client(world, friend,
         'local db = assert(require("waistedb").connect())\n'
@@ -923,3 +923,106 @@ def test_copied_computer_with_the_same_id_is_reported(world):
     world.run(25)
     log = "\n".join(a.logs + copy.logs)
     assert "another computer has the same id #5" in log, log[-600:]
+
+
+# DHCP and DNS
+
+
+def setting(comp, name):
+    import re
+    text = (comp.root / ".settings").read_text() if (comp.root / ".settings").exists() else ""
+    m = re.search(r'\["%s"\] = "?([^",\n}]+)"?' % re.escape(name), text) or re.search(r'%s"?\]?\s*=\s*"?([^",\n}]+)' % re.escape(name), text)
+    return m.group(1) if m else None
+
+
+def internet(world):
+    """Central base: DB, DHCP, DNS, central router. Base 2: router, DB, a siren. A friend outside."""
+    db = world.computer(1)
+    db.attach("back", "modem", {"net": "core"})
+    install(world, db, "DBSRV")
+    dhcp = world.computer(2, width=51, height=19)
+    dhcp.attach("back", "modem", {"net": "core"})
+    install(world, dhcp, "DHCPS")
+    dns = world.computer(3, width=51, height=19)
+    dns.attach("back", "modem", {"net": "core"})
+    install(world, dns, "DNSRV")
+    central = world.computer(4, width=51, height=19)
+    central.attach("back", "modem", {"net": "core"})
+    central.attach("top", "modem")
+    (central.root / ".settings").write_text('{["waiste.router.expose"]="waiste_dhcp,waiste_dns",}')
+    install(world, central, "ROUTR")
+    world.run(20)
+    router = world.computer(10, width=51, height=19)
+    router.attach("back", "modem", {"net": "b2"})
+    router.attach("top", "modem")
+    install(world, router, "ROUTR")
+    shop = world.computer(12)
+    shop.attach("back", "modem", {"net": "b2"})
+    install(world, shop, "DBSRV")
+    siren = world.computer(11)
+    siren.attach("back", "modem", {"net": "b2"})
+    install(world, siren, "SIREN")
+    world.run(150)
+    friend = world.computer(20)
+    friend.attach("top", "modem")
+    shutil.copytree(world.github_root, friend.root, dirs_exist_ok=True)
+    return dict(db=db, dhcp=dhcp, dns=dns, central=central, router=router, shop=shop, siren=siren, friend=friend)
+
+
+def test_static_addresses_from_the_central_dhcp(world):
+    net = internet(world)
+    assert setting(net["central"], "waiste.router.base") == "1", (net["central"].root / ".settings").read_text()
+    assert setting(net["router"], "waiste.router.base") == "2"
+    assert setting(net["dhcp"], "waiste.address") == "10.1.0.2"
+    assert setting(net["dns"], "waiste.address") == "10.1.0.3"
+    assert setting(net["db"], "waiste.address") == "10.1.0.4"
+    shop, siren = setting(net["shop"], "waiste.address"), setting(net["siren"], "waiste.address")
+    assert {shop, siren} == {"10.2.0.2", "10.2.0.3"}, (shop, siren)
+    assert "100.2.0.1  via top" in net["router"].screen(), net["router"].screen()
+    # static: a reboot keeps the address
+    net["siren"].boot()
+    world.run(30)
+    assert setting(net["siren"], "waiste.address") == siren
+    # the DB app can see them: they are in WaisteDB on the central DB server
+    data = "".join(p.read_text(errors="ignore") for p in (net["db"].root / "data").rglob("*") if p.is_file())
+    assert "10.2.0.2" in data and "central" in data
+
+
+def test_domains_on_the_dns_server(world):
+    net = internet(world)
+    dns = net["dns"]
+    assert "DNS  #3" in dns.screen(), dns.screen()
+    dns.key("enter")                      # "+ add a domain"
+    world.run(0.5)
+    dns.type("shop.waiste\n")
+    world.run(0.5)
+    dns.type("100.2.0.1\n")
+    world.run(3)
+    assert "shop.waiste" in dns.screen() and "100.2.0.1 (#10)" in dns.screen(), dns.screen()
+    run_client(world, net["friend"],
+        'local rpc = require("rpc")\n'
+        'rednet.open("top")\n'
+        'local r = assert(rpc.call("waiste_dns", "dns", "resolve", { name = "shop.waiste" }))\n'
+        'print("resolved " .. r.address .. " #" .. tostring(r.id))\n'
+        'local all = assert(rpc.call("waiste_dns", "dns", "list", {}))\n'
+        'print("domains " .. #all.domains)\n'
+        'local db = assert(require("waistedb").connect({ name = "shop.waiste" }))\n'
+        'local t = db:table("shop", "items")\n'
+        'assert(t:ensure("name!"))\n'
+        'assert(t:insert({ name = "diamond" }))\n'
+        'print("shop rows " .. #assert(t:all()) .. " via #" .. db.server)\n')
+    logs = net["friend"].logs
+    assert "resolved 100.2.0.1 #10" in logs and "domains 1" in logs, logs[-6:]
+    assert "shop rows 1 via #10" in logs, logs[-6:]
+    # the central DB (with the address list) is not open to the internet
+    run_client(world, net["friend"], 'rednet.open("top")\nprint("waistedb " .. tostring((rednet.lookup("waistedb", "waistedb"))))\n')
+    assert "waistedb 10" in net["friend"].logs, net["friend"].logs[-3:]   # only the shop's DB answers
+
+
+def test_computer_on_the_internet_without_router_gets_no_address(world):
+    net = internet(world)
+    run_client(world, net["friend"],
+        'local rpc = require("rpc")\nrednet.open("top")\n'
+        'local r, err = rpc.call("waiste_dhcp", "dhcp", "lease", { computer = 20 })\n'
+        'print("lease " .. tostring(r) .. " " .. tostring(err))\n')
+    assert any("without a router" in line for line in net["friend"].logs), net["friend"].logs[-3:]

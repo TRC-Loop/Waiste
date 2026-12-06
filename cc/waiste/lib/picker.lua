@@ -7,6 +7,9 @@
 --     cancel = true,                        -- backspace on an empty filter returns nil
 --   })
 --
+-- subtitle and items can also be functions: they are called on every redraw, so the list stays
+-- live (redraw happens on any event, e.g. os.queueEvent("picker_refresh"))
+--
 -- arrow keys, page up/down, home/end, mouse wheel, click, drag the scrollbar, enter.
 -- typing filters the list by label and detail.
 local M = {}
@@ -36,13 +39,14 @@ end
 
 function M.choose(opts)
   local p = palette()
-  local items = opts.items
+  local function current(v) if type(v) == "function" then return v() end return v end
+  local items = current(opts.items)
   local filter, selected, scroll = "", 1, 0
   local shown = items
 
   local function layout()
     local w, h = term.getSize()
-    local top = opts.subtitle and 3 or 2
+    local top = opts.subtitle ~= nil and 3 or 2
     local bottom = h - 1
     return w, h, top, bottom, bottom - top + 1
   end
@@ -70,6 +74,15 @@ function M.choose(opts)
   end
 
   local function draw()
+    if type(opts.items) == "function" then
+      items = opts.items()
+      local before = selected
+      shown = {}
+      for _, item in ipairs(items) do
+        if matches(item, filter) then shown[#shown + 1] = item end
+      end
+      selected = math.max(1, math.min(before, #shown))
+    end
     local w, h, top, bottom, rows = layout()
     term.setCursorBlink(false)
     term.setBackgroundColour(p.head)
@@ -80,7 +93,7 @@ function M.choose(opts)
       term.setBackgroundColour(p.bg)
       term.setTextColour(p.dim)
       term.setCursorPos(1, 2)
-      term.write(fit(" " .. opts.subtitle, w))
+      term.write(fit(" " .. tostring(current(opts.subtitle)), w))
     end
     local pos, size = thumb(rows)
     for row = 1, rows do

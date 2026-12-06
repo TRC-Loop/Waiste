@@ -4,6 +4,8 @@ local M = {
   CONTROL = "waiste_ctl",     -- update / reboot commands
   DB = "waistedb",            -- db requests, server hosts as "waistedb"
   DB_HOST = "waistedb",
+  DHCP = "waiste_dhcp",       -- central address server, hosts as "dhcp", routers relay it
+  DNS = "waiste_dns",         -- central DNS server, hosts as "dns", routers relay it
 }
 
 -- opens every attached modem, returns true if rednet is usable.

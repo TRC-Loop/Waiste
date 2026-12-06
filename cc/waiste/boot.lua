@@ -175,7 +175,31 @@ local function statusPacket()
     updateReady = api.updateReady,
     boot = bootToken,
     duplicate = api.duplicate,
+    address = api.info.address,
   }
+end
+
+-- asks the DHCP server for this computer's address. it's static: the same every time
+local function addressLoop()
+  if not rednet.isOpen() or code == "ROUTR" then os.pullEvent("waiste_never") end
+  api.info.address = config.get("waiste.address")
+  local rpc = require("rpc")
+  sleep(3)
+  while true do
+    local data, err = rpc.call(net.DHCP, "dhcp", "lease", { computer = os.getComputerID(), label = os.getComputerLabel(), code = code })
+    if data and data.address then
+      if data.address ~= config.get("waiste.address") then
+        config.set("waiste.address", data.address)
+        api.log("address " .. data.address)
+      end
+      api.info.address = data.address
+      api.addressError = nil
+      sleep(600)
+    else
+      api.addressError = err
+      sleep(60)
+    end
+  end
 end
 
 local DUPLICATE = "another computer has the same id #%d (copied with ctrl + pick block?). they share one disk and rednet mixes them up. replace one with a new computer"
@@ -266,7 +290,7 @@ local function main()
   if not role or not fs.exists("/" .. role.main) then
     error(("program for %s is not installed, check http and reboot"):format(code), 0)
   end
-  parallel.waitForAny(supervisor, updateLoop, controlLoop, statusLoop)
+  parallel.waitForAny(supervisor, updateLoop, controlLoop, statusLoop, addressLoop)
 end
 
 main()

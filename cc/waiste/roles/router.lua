@@ -14,6 +14,10 @@
 -- requests to the LAN computer hosting it and sends the answers back. everything else is dropped.
 -- requests must carry a reqId (waistedb does), that's how answers find their way back.
 --
+-- addresses: the router asks the central DHCP server for its base number N and is then
+-- 100.N.0.1 (internet) and 10.N.0.1 (LAN). it relays DHCP and DNS requests from its LAN to the
+-- central servers. answers from the internet only get in when they answer a request it sent.
+--
 -- no ender modem on the router itself? it uses a wireless router (code WLESS) on the cable
 -- instead, so the ender modem can sit somewhere else. that computer only passes frames along,
 -- every decision is made here.
@@ -31,6 +35,8 @@ local LOG_SIZE = 200
 local LOG_FILE = "/waiste/router.log"
 
 local myId = os.getComputerID()
+local RELAYED = { [net.DHCP] = "dhcp", [net.DNS] = "dns" }   -- protocol -> central server's hostname
+local base = config.get("waiste.router.base")
 
 -- modems
 
@@ -103,7 +109,7 @@ local function parseRules(text)
   for item in (text or ""):gmatch("[^,%s]+") do
     local protocol, host = item:match("^([^=]+)=(.+)$")
     protocol = protocol or item
-    rules[protocol] = { protocol = protocol, host = host or protocol }
+    rules[protocol] = { protocol = protocol, host = host }   -- no hostname: any
     list[#list + 1] = protocol
   end
   return rules, list
@@ -120,7 +126,7 @@ local function allowed(protocol, hostname)
   if type(protocol) ~= "string" or BLOCKED[protocol] then return false end
   if not rules then return true end
   local rule = rules[protocol]
-  return rule ~= nil and (hostname == nil or hostname == rule.host)
+  return rule ~= nil and (rule.host == nil or hostname == nil or hostname == rule.host)
 end
 
 local function openText()
@@ -184,7 +190,7 @@ local function draw()
   line(1, (" ROUTER #%d %s"):format(myId, os.getComputerLabel() or ""), colours.black, colours.lime)
   term.setCursorPos(math.max(1, w - 8), 1)
   term.write(clock.date("%H:%M:%S"))
-  line(2, (" internet: %s   LAN: %d computers"):format(wanName, countLan()), colours.lightGrey)
+  line(2, (" %s  via %s  LAN: %d"):format(base and ("100.%d.0.1"):format(base) or "no address yet", wanName, countLan()), colours.lightGrey)
   line(3, " open: " .. openText(), colours.yellow)
   line(4, (" in %d  out %d  dropped %d  limited %d  errors %d"):format(stats.inbound, stats.outbound, stats.dropped, stats.limited, stats.errors), colours.white, colours.grey)
   local first = math.max(1, #log - (h - 5) + 1)
@@ -201,6 +207,8 @@ local function summary()
   if not waiste then return end
   waiste.info.summary = ("%d in, %d out, %d dropped"):format(stats.inbound, stats.outbound, stats.dropped)
   waiste.info.router = { wan = wanName, uplink = uplinkId, lan = #lanNames, open = openText(), dropped = stats.dropped }
+  waiste.info.address = base and ("10.%d.0.1"):format(base)
+  waiste.info.public = base and ("100.%d.0.1"):format(base)
 end
 
 -- forwarding
@@ -211,6 +219,12 @@ local pending = {}      -- our reqId -> { sender, reqId, protocol, server, at }
 local counter = 0
 local seen, seenOrder = {}, {}
 local buckets = {}      -- sender -> { start, count }
+local outbound = {}     -- our reqId -> { server, protocol }: requests this router sent to the internet
+local wanLookups = {}   -- protocol -> true while this router looks it up on the internet
+local wanServers = {}   -- protocol -> internet computer serving it (the central router)
+local relayQueue = {}   -- DHCP / DNS requests from the LAN waiting to be relayed
+local held = {}         -- requests from the internet waiting for a LAN lookup
+local forward
 
 local function wanSend(target, protocol, message)
   local frame = { nMessageID = math.random(1, 2147483647), nRecipient = target, nSender = myId, message = message, sProtocol = protocol }
@@ -280,6 +294,19 @@ local function lookup(protocol, hostname, sender)
   if sender then entry.senders[sender] = true end
 end
 
+-- passes a request from the internet to the LAN computer serving it
+forward = function(sender, protocol, msg, server)
+  counter = counter + 1
+  local ours = ("r%d-%d"):format(myId, counter)
+  pending[ours] = { sender = sender, reqId = msg.reqId, protocol = protocol, server = server, at = os.clock() }
+  local copy = {}
+  for k, v in pairs(msg) do copy[k] = v end
+  copy.reqId = ours
+  rednet.send(server, copy, protocol)
+  stats.inbound = stats.inbound + 1
+  add("in", ("#%d %s %s -> #%d"):format(sender, protocol, tostring(msg.op or msg.cmd or ""), server))
+end
+
 local function fromInternet(frame, reply)
   if type(frame) ~= "table" or not frame.nMessageID or not remember(frame.nMessageID) then return end
   local sender = tonumber(frame.nSender) or reply
@@ -298,6 +325,15 @@ local function fromInternet(frame, reply)
     entry.from[sender] = true
     broadcasts[key] = entry
   elseif frame.nRecipient == myId then
+    -- answers to what this router asked itself (stateful: nothing else gets in this way)
+    if protocol == "dns" and type(msg) == "table" and msg.sType == "lookup response" then
+      if wanLookups[msg.sProtocol] then os.queueEvent("router_wan_lookup", msg.sProtocol, sender) end
+      return
+    end
+    if type(msg) == "table" and type(msg.reqId) == "string" and outbound[msg.reqId] then
+      if outbound[msg.reqId].server == sender then os.queueEvent("router_wan_reply", msg.reqId, msg) end
+      return
+    end
     if not allowed(protocol) then
       return drop(("%s from #%d, not open"):format(tostring(protocol), sender))
     end
@@ -310,19 +346,11 @@ local function fromInternet(frame, reply)
     end
     local server = servers[protocol] and servers[protocol].id
     if not server then
-      stats.errors = stats.errors + 1
-      add("error", ("%s from #%d, no LAN computer hosts it"):format(protocol, sender))
-      return wanSend(sender, protocol, { ok = false, err = "service offline", reqId = msg.reqId })
+      -- not looked up yet (e.g. the sender got our address from DNS): ask the LAN, forward after
+      held[#held + 1] = { sender = sender, protocol = protocol, msg = msg, at = os.clock() }
+      return lookup(protocol, nil, nil)
     end
-    counter = counter + 1
-    local ours = ("r%d-%d"):format(myId, counter)
-    pending[ours] = { sender = sender, reqId = msg.reqId, protocol = protocol, server = server, at = os.clock() }
-    local copy = {}
-    for k, v in pairs(msg) do copy[k] = v end
-    copy.reqId = ours
-    rednet.send(server, copy, protocol)
-    stats.inbound = stats.inbound + 1
-    add("in", ("#%d %s %s -> #%d"):format(sender, protocol, tostring(msg.op or msg.cmd or ""), server))
+    forward(sender, protocol, msg, server)
   end
   -- frames between other computers pass by on the repeat channel, they are none of our business
 end
@@ -339,6 +367,13 @@ local function fromLan(sender, msg, protocol)
         asking[key] = nil
       end
     end
+    for i = #held, 1, -1 do
+      local h = held[i]
+      if h.protocol == msg.sProtocol then
+        table.remove(held, i)
+        forward(h.sender, h.protocol, h.msg, sender)
+      end
+    end
     return
   end
   if protocol == UPLINK then
@@ -346,6 +381,11 @@ local function fromLan(sender, msg, protocol)
     return
   end
   if type(msg) ~= "table" or type(msg.reqId) ~= "string" then return end
+  if RELAYED[protocol] and msg.ok == nil and msg.op then
+    relayQueue[#relayQueue + 1] = { sender = sender, msg = msg, protocol = protocol }
+    os.queueEvent("router_relay")
+    return
+  end
   local p = pending[msg.reqId]
   if not p or p.server ~= sender or p.protocol ~= protocol then return end
   pending[msg.reqId] = nil
@@ -368,11 +408,136 @@ local function expire()
       end
     end
   end
+  for i = #held, 1, -1 do
+    local h = held[i]
+    if now - h.at > LOOKUP_SECONDS then
+      table.remove(held, i)
+      stats.errors = stats.errors + 1
+      add("error", ("%s from #%d, no LAN computer hosts it"):format(h.protocol, h.sender))
+      wanSend(h.sender, h.protocol, { ok = false, err = "service offline", reqId = h.msg.reqId })
+    end
+  end
   for id, p in pairs(pending) do
     if now - p.at > PENDING_SECONDS then
       pending[id] = nil
       stats.errors = stats.errors + 1
       add("error", ("#%d %s: LAN computer #%d did not answer"):format(p.sender, p.protocol, p.server))
+    end
+  end
+end
+
+-- talking to the central servers
+
+local function copyTable(t)
+  local c = {}
+  for k, v in pairs(t) do c[k] = v end
+  return c
+end
+
+local function waitFor(name, match, timeout)
+  local timer = os.startTimer(timeout)
+  while true do
+    local e = { os.pullEvent() }
+    if e[1] == name and match(e) then
+      os.cancelTimer(timer)
+      return e
+    elseif e[1] == "timer" and e[2] == timer then
+      return nil
+    end
+  end
+end
+
+local central = {}   -- protocol -> { id or false, at }: the server on this cable (central base only)
+
+-- sends a request to the central DHCP / DNS server: on this cable if it's here, else over the
+-- internet to the central router. returns the reply table, or nil and an error
+local function callCentral(protocol, fields)
+  local host = RELAYED[protocol]
+  counter = counter + 1
+  local ours = ("o%d-%d"):format(myId, counter)
+  local msg = copyTable(fields)
+  msg.reqId = ours
+  local known = central[protocol]
+  if not known or os.clock() - known.at > 60 then
+    known = { id = rednet.lookup(protocol, host) or false, at = os.clock() }
+    central[protocol] = known
+  end
+  if known.id then
+    rednet.send(known.id, msg, protocol)
+    local e = waitFor("rednet_message", function(e)
+      return e[2] == known.id and e[4] == protocol and type(e[3]) == "table" and e[3].reqId == ours
+    end, 8)
+    if not e then central[protocol] = nil return nil, host .. " server did not answer" end
+    return e[3]
+  end
+  local server = wanServers[protocol]
+  if not server then
+    wanLookups[protocol] = true
+    wanSend(BROADCAST, "dns", { sType = "lookup", sProtocol = protocol, sHostname = host })
+    local e = waitFor("router_wan_lookup", function(e) return e[2] == protocol end, 4)
+    wanLookups[protocol] = nil
+    if not e then return nil, "central " .. host .. " server not reachable over the internet" end
+    server = e[3]
+    wanServers[protocol] = server
+  end
+  outbound[ours] = { server = server, protocol = protocol }
+  wanSend(server, protocol, msg)
+  local e = waitFor("router_wan_reply", function(e) return e[2] == ours end, 8)
+  outbound[ours] = nil
+  if not e then
+    wanServers[protocol] = nil
+    return nil, "central " .. host .. " server did not answer"
+  end
+  return e[3]
+end
+
+-- gets this router's base number from the central DHCP server
+local function baseLoop()
+  while true do
+    local reply, err = callCentral(net.DHCP, { op = "registerBase", router = myId, name = os.getComputerLabel() })
+    if reply and reply.ok then
+      if base ~= reply.data.n then
+        add("info", ("base %d: internet %s, LAN %s"):format(reply.data.n, reply.data.public, reply.data.lan))
+      end
+      base = reply.data.n
+      config.set("waiste.router.base", base)
+      if central[net.DHCP] and central[net.DHCP].id and not rules then
+        add("error", "central router: set waiste.router.expose waiste_dhcp,waiste_dns, auto opens the DNS DB to everyone")
+      end
+      summary()
+      sleep(600)
+    else
+      stats.errors = stats.errors + 1
+      add("error", "no base number yet: " .. tostring(reply and reply.err or err))
+      sleep(30)
+    end
+  end
+end
+
+-- DHCP and DNS requests from the LAN, passed to the central servers one at a time
+local function relayLoop()
+  rednet.host(net.DHCP, "relay-" .. myId)
+  rednet.host(net.DNS, "relay-" .. myId)
+  while true do
+    while #relayQueue == 0 do os.pullEvent("router_relay") end
+    local job = table.remove(relayQueue, 1)
+    local fields = copyTable(job.msg)
+    local reply, err
+    if job.protocol == net.DHCP and fields.op == "lease" then
+      fields.base = base
+      if not base then err = "the router has no base number yet" end
+    end
+    if not err then reply, err = callCentral(job.protocol, fields) end
+    reply = reply and copyTable(reply) or { ok = false, err = err }
+    reply.reqId = job.msg.reqId
+    rednet.send(job.sender, reply, job.protocol)
+    local what = RELAYED[job.protocol] .. " " .. tostring(fields.op)
+    if reply.ok then
+      local result = type(reply.data) == "table" and (reply.data.address or reply.data.name) or "ok"
+      add("info", ("#%d %s: %s"):format(job.sender, what, tostring(result)))
+    else
+      stats.errors = stats.errors + 1
+      add("error", ("#%d %s: %s"):format(job.sender, what, tostring(reply.err)))
     end
   end
 end
@@ -433,4 +598,4 @@ add("info", ("router up: internet on %s, LAN on %s"):format(wanName, table.conca
 add("info", "open to the internet: " .. openText())
 summary()
 draw()
-parallel.waitForAny(events, resolver)
+parallel.waitForAny(events, resolver, baseLoop, relayLoop)

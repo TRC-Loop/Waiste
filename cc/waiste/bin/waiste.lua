@@ -30,6 +30,7 @@ if cmd == nil then
   local title = code == update.URL_CODE and config.get("waiste.url") or (manifest and code and manifest.roles[code] and manifest.roles[code].title)
   print(("program  %s"):format(title or "-"))
   print(("version  %s"):format(manifest and manifest.version or "-"))
+  print(("id       #%d   address %s"):format(os.getComputerID(), config.get("waiste.address") or "-"))
   print(("updates  %s from %s/%s"):format(config.get("waiste.autoUpdate") and "auto" or "off", config.get("waiste.repo"), config.get("waiste.ref")))
 elseif cmd == "update" then
   if scope == "all" then broadcast("update") end

@@ -25,7 +25,8 @@ local function openModems()
   return rednet.isOpen()
 end
 
--- opts: timeout, token, user (all default to the waiste settings)
+-- opts: timeout, token, user, name (all default to the waiste settings).
+-- name: a DNS name, e.g. "shop.waiste", for a DB in another base (through its router)
 function M.connect(opts)
   opts = opts or {}
   if not openModems() then return nil, "no modem attached" end
@@ -33,13 +34,21 @@ function M.connect(opts)
     timeout = opts.timeout or settings.get("waiste.db.timeout") or 3,
     token = opts.token or settings.get("waiste.db.token") or "",
     user = opts.user or settings.get("waiste.user") or os.getComputerLabel() or ("#" .. os.getComputerID()),
+    name = opts.name or (settings.get("waiste.db.name") ~= "" and settings.get("waiste.db.name")) or nil,
     counter = 0,
     session = os.epoch("utc"),
   }, Client)
 end
 
 function Client:findServer()
-  self.server = rednet.lookup(M.PROTOCOL, M.HOST)
+  if self.name then
+    local ok, rpc = pcall(require, "rpc")
+    if not ok then return false end
+    local data = rpc.call("waiste_dns", "dns", "resolve", { name = self.name })
+    self.server = data and data.id
+  else
+    self.server = rednet.lookup(M.PROTOCOL, M.HOST)
+  end
   return self.server ~= nil
 end
 
