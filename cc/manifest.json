@@ -1,5 +1,5 @@
 {
- "commit": "18f11209366ca11fd3e8f6fc19a7ad86b234aef0",
+ "commit": "e973a2dca00590f8b50c34ffa45df03e6b131479",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -31,7 +31,7 @@
   "waiste/roles/dbapp.lua": "191df88a-18116",
   "waiste/roles/dbserver.lua": "39178ebd-21345",
   "waiste/roles/dhcp.lua": "4c8809e6-8824",
-  "waiste/roles/display.lua": "519b9961-5756",
+  "waiste/roles/display.lua": "3ebe5d89-7695",
   "waiste/roles/dns.lua": "22597fb6-8008",
   "waiste/roles/image.lua": "2dc4097f-11280",
   "waiste/roles/router.lua": "3dd20f8e-23228",
@@ -153,5 +153,5 @@
    "title": "Wireless router"
   }
  },
- "version": "4ec4ffb2"
+ "version": "64839437"
 }
