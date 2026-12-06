@@ -1,4 +1,5 @@
 {
+ "commit": "91bd7fbac0c13029a24ad9c8bc1f4f783cc9bb34",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -22,16 +23,16 @@
   "waiste/lib/picker.lua": "5614a6cb-6551",
   "waiste/lib/pixel.lua": "61c84cb1-5932",
   "waiste/lib/ui.lua": "4b8bcd80-12679",
-  "waiste/lib/update.lua": "1de62b29-6018",
+  "waiste/lib/update.lua": "56a43d00-6601",
   "waiste/lib/waistedb.lua": "1d092a20-6613",
   "waiste/roles/beep.lua": "5c9758d7-1690",
   "waiste/roles/dbapp.lua": "191df88a-18116",
   "waiste/roles/dbserver.lua": "39178ebd-21345",
   "waiste/roles/display.lua": "519b9961-5756",
-  "waiste/roles/image.lua": "58b3fc5c-9937",
+  "waiste/roles/image.lua": "2dc4097f-11280",
   "waiste/roles/siren.lua": "1c66ab0a-3106",
   "waiste/roles/status.lua": "4f135b75-15709",
-  "waiste/roles/trmnl.lua": "424859da-13159"
+  "waiste/roles/trmnl.lua": "0498542a-13100"
  },
  "roles": {
   "BEEPS": {
@@ -116,5 +117,5 @@
    "title": "Terminal"
   }
  },
- "version": "7ee16221"
+ "version": "64ec4578"
 }
