@@ -1,0 +1,64 @@
+-- air raid style siren, generated live and looped forever
+local speaker = peripheral.find("speaker") or error("no speaker attached", 0)
+
+local CONFIG = {
+  lowHz = 450,          -- bottom of the sweep
+  highHz = 1250,        -- top of the sweep
+  sweepSeconds = 2.5,   -- one way, low to high
+  amplitude = 110,      -- -128 to 127
+  harmonic = 0.25,      -- adds some grit so it sounds less like a pure beep
+  volume = 3.0,         -- speaker volume, max 3.0
+  chunkSeconds = 0.1,
+  sampleRate = 48000,
+  redstoneSide = nil,   -- e.g. "back": only sound while that side has a signal
+}
+
+local TWO_PI = 2 * math.pi
+local phase = 0
+local sweepTime = 0
+
+-- frequency at a point in the sweep, eased so it lingers at the top and bottom
+local function frequencyAt(t)
+  local cycle = (t % (CONFIG.sweepSeconds * 2)) / CONFIG.sweepSeconds
+  local x = cycle <= 1 and cycle or 2 - cycle
+  local eased = (1 - math.cos(x * math.pi)) / 2
+  return CONFIG.lowHz + (CONFIG.highHz - CONFIG.lowHz) * eased
+end
+
+local function clamp(v)
+  return math.max(-128, math.min(127, math.floor(v)))
+end
+
+-- builds the next chunk, keeping the phase continuous so there are no clicks
+local function nextChunk()
+  local samples = math.floor(CONFIG.sampleRate * CONFIG.chunkSeconds)
+  local step = 1 / CONFIG.sampleRate
+  local buffer = {}
+  for i = 1, samples do
+    phase = (phase + TWO_PI * frequencyAt(sweepTime) * step) % TWO_PI
+    sweepTime = sweepTime + step
+    local wave = math.sin(phase) + CONFIG.harmonic * math.sin(phase * 3)
+    buffer[i] = clamp(wave / (1 + CONFIG.harmonic) * CONFIG.amplitude)
+  end
+  return buffer
+end
+
+local function enabled()
+  return not CONFIG.redstoneSide or redstone.getInput(CONFIG.redstoneSide)
+end
+
+local function play(buffer)
+  while not speaker.playAudio(buffer, CONFIG.volume) do
+    os.pullEvent("speaker_audio_empty")
+  end
+end
+
+while true do
+  if enabled() then
+    play(nextChunk())
+  else
+    speaker.stop()
+    phase, sweepTime = 0, 0
+    os.pullEvent("redstone")
+  end
+end
