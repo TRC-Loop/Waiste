@@ -12,17 +12,17 @@
  ],
  "files": {
   "startup.lua": "0613b8d6-360",
-  "waiste/bin/waiste.lua": "0d8869ae-3293",
-  "waiste/boot.lua": "7234e939-6512",
+  "waiste/bin/waiste.lua": "54f2aa2e-3756",
+  "waiste/boot.lua": "742ec63e-7761",
   "waiste/lib/clock.lua": "15d6ad67-800",
-  "waiste/lib/config.lua": "2406d1c7-3202",
+  "waiste/lib/config.lua": "488b43f7-3315",
   "waiste/lib/hash.lua": "07414614-416",
   "waiste/lib/monitor.lua": "4eb08bb7-4078",
   "waiste/lib/net.lua": "737e3721-548",
   "waiste/lib/picker.lua": "5614a6cb-6551",
   "waiste/lib/pixel.lua": "61c84cb1-5932",
   "waiste/lib/ui.lua": "4b8bcd80-12679",
-  "waiste/lib/update.lua": "6f938964-4316",
+  "waiste/lib/update.lua": "1de62b29-6018",
   "waiste/lib/waistedb.lua": "1d092a20-6613",
   "waiste/roles/beep.lua": "5c9758d7-1690",
   "waiste/roles/dbapp.lua": "191df88a-18116",
@@ -116,5 +116,5 @@
    "title": "Terminal"
   }
  },
- "version": "57522353"
+ "version": "7ee16221"
 }
