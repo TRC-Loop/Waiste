@@ -711,3 +711,26 @@ def test_setup_and_refresh_commands(world):
     comp.boot("waiste/bin/waiste.lua", ("setup",))
     world.run(4)
     assert "WAISTE setup" in comp.screen()
+
+
+def test_script_from_a_link(world):
+    world.urls["https://pastebin.com/raw/AbC123"] = 'print("hello from pastebin") while true do sleep(1) end'
+    world.urls["https://example.com/bad.lua"] = "this is not lua ("
+    comp = world.computer(12)
+    comp.attach("top", "modem")
+    (comp.root / "install.lua").write_bytes((world.github_root / "install.lua").read_bytes())
+    comp.boot("install.lua")
+    world.run(3)
+    comp.type("url\n")
+    world.run(1)
+    assert "Link to a lua script" in comp.screen(), comp.screen()
+    comp.type("example.com/bad.lua\n")
+    world.run(1)
+    assert "not a lua script" in comp.screen()
+    comp.type("pastebin.com/AbC123\n")
+    world.run(5)
+    assert "hello from pastebin" in comp.screen(), comp.screen()
+    # a changed script is picked up by the update check
+    world.urls["https://pastebin.com/raw/AbC123"] = 'print("version two") while true do sleep(1) end'
+    world.run(310)
+    assert "version two" in comp.screen(), comp.screen()

@@ -234,6 +234,7 @@ class World:
         self.computers = {}
         self.github_root = Path(github_root or REPO / "cc")
         self.http_log = []
+        self.urls = {}   # other links: url -> body
 
     def computer(self, cid, **kw):
         c = Computer(self, cid, self.tmp / f"computer{cid}", **kw)
@@ -287,6 +288,8 @@ class World:
 
     def http_get(self, url):
         self.http_log.append(url)
+        if url in self.urls:
+            return self.urls[url], None
         if not url.startswith(RAW):
             return None, "blocked"
         rest = url[len(RAW):].split("?")[0]

@@ -24,6 +24,8 @@ After the reboot it asks for the code. The DB app codes also ask for your name, 
 | `SIREN` | air raid siren | computer + speaker |
 | `BEEPS` | beep on start and on redstone pulses | computer + speaker |
 
+**Scripts from any link:** the last entry in the code list is `URL`. Type a link (pastebin, a GitHub file, any raw `.lua` URL) and the computer runs that script instead of a waiste program. `pastebin.com/abc` and GitHub `blob` links are turned into their raw links. The script is downloaded again at every update check and on boot, so editing the paste updates every computer that uses it. The link must be reachable by the CC http API (public, allowed in the CC config). Inside the script, `waiste.info.summary = "..."` shows a line on the status board.
+
 The modem is optional for `DSPLY`, `IMAGE`, `SIREN` and `BEEPS`. Without one, the computer still updates itself but doesn't show up on the status board and doesn't get `update all`.
 
 Monitors through wired modems: right-click the modem at the monitor to turn it on (chat shows `Peripheral "monitor_0" connected`), and give the computer its own wired modem on the same cable. `peripherals` in the shell lists what the computer sees. With several monitors on one network, the slideshow and the status board ask which one to use on their first start: every free monitor shows its name in big letters, and the list says which ones other waiste computers already use. The choice is saved; `waiste monitor` asks again.
@@ -46,6 +48,7 @@ waiste update [all]    check now, "all" asks every computer
 waiste reboot all      reboot every computer
 waiste code            pick a different code (removes the old program's files)
 waiste monitor         pick a different monitor
+waiste url <link>      run the script behind a link instead of a code
 waiste setup           run the setup again (code, name, monitor)
 waiste refresh         download every file again, repairs a broken install
 waiste uninstall       remove waiste, /data stays
@@ -57,6 +60,7 @@ Set with `set <name> <value>` in the shell (the CC settings API), and see the de
 
 | Setting | Default | |
 |---|---|---|
+| `waiste.url` | | link of the script for the `URL` code |
 | `waiste.user` | | your name in the DB history |
 | `waiste.autoUpdate` | `true` | |
 | `waiste.updateInterval` | `300` | seconds |

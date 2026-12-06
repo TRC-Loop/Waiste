@@ -4,6 +4,7 @@
 --   waiste reboot all      reboot every computer
 --   waiste code            pick a different code (reboots)
 --   waiste monitor         pick a different monitor (reboots)
+--   waiste url <link>      run the script behind a link instead (reboots)
 --   waiste setup           run the setup again: code, name, monitor (reboots)
 --   waiste refresh         download every file again, repairs a broken install (reboots)
 --   waiste uninstall       remove waiste from this computer
@@ -26,7 +27,8 @@ if cmd == nil then
   local manifest = update.localManifest()
   local code = config.get("waiste.role")
   print(("code     %s"):format(code or "-"))
-  print(("program  %s"):format(manifest and code and manifest.roles[code] and manifest.roles[code].title or "-"))
+  local title = code == update.URL_CODE and config.get("waiste.url") or (manifest and code and manifest.roles[code] and manifest.roles[code].title)
+  print(("program  %s"):format(title or "-"))
   print(("version  %s"):format(manifest and manifest.version or "-"))
   print(("updates  %s from %s/%s"):format(config.get("waiste.autoUpdate") and "auto" or "off", config.get("waiste.repo"), config.get("waiste.ref")))
 elseif cmd == "update" then
@@ -48,6 +50,15 @@ elseif cmd == "monitor" then
   local role = manifest and code and manifest.roles[code]
   if not role or not role.monitor then error("this program does not use a monitor", 0) end
   config.set(role.monitor, nil)
+  os.reboot()
+elseif cmd == "url" and scope then
+  local url = update.normalizeUrl(scope)
+  local _, err = update.fetchUrl(url)
+  if err then error(err, 0) end
+  config.set("waiste.url", url)
+  config.set("waiste.role", update.URL_CODE)
+  print("runs " .. url .. " after the reboot")
+  sleep(1)
   os.reboot()
 elseif cmd == "setup" then
   config.set("waiste.role", nil)
@@ -74,5 +85,5 @@ elseif cmd == "uninstall" then
   settings.save()
   print("removed")
 else
-  print("usage: waiste [update [all] | reboot all | code | monitor | setup | refresh | uninstall]")
+  print("usage: waiste [update [all] | reboot all | code | monitor | url <link> | setup | refresh | uninstall]")
 end

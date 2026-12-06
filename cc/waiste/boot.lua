@@ -24,7 +24,7 @@ local api = {
 }
 
 function api.log(text)
-  if role and role.interactive then return end
+  if role and (role.interactive or role.quiet) then return end
   print(("%s %s"):format(clock.date("%H:%M:%S"), text))
 end
 
@@ -43,6 +43,7 @@ local function askCode(roles)
   table.sort(codes)
   local items = {}
   for _, c in ipairs(codes) do items[#items + 1] = { label = c, detail = roles[c].title, value = c } end
+  items[#items + 1] = { label = update.URL_CODE, detail = "run a script from a link", value = update.URL_CODE }
   local code = picker.choose({
     title = "WAISTE setup",
     subtitle = "what should this computer run?",
@@ -59,11 +60,34 @@ local function askUser()
   if name ~= "" then config.set("waiste.user", name) end
 end
 
+-- asks for a link until the script behind it downloads and compiles
+local function askUrl()
+  print("Link to a lua script (pastebin and github")
+  print("page links work too):")
+  while true do
+    write("> ")
+    local url = update.normalizeUrl(read())
+    print("downloading " .. url)
+    local body, err = update.fetchUrl(url)
+    if body then
+      config.set("waiste.url", url)
+      return
+    end
+    printError(err)
+  end
+end
+
 local function setup()
   local fresh, err = update.fetchManifest()
   local list = fresh or update.localManifest()
   if not list then error("can not reach github: " .. tostring(err), 0) end
   code = askCode(list.roles)
+  if code == update.URL_CODE then
+    askUrl()
+    config.set("waiste.role", code)
+    if not os.getComputerLabel() then os.setComputerLabel("custom-" .. os.getComputerID()) end
+    return
+  end
   config.set("waiste.role", code)
   if list.roles[code].interactive and not config.get("waiste.user") then askUser() end
   if not os.getComputerLabel() then os.setComputerLabel(("%s-%d"):format(list.roles[code].name, os.getComputerID())) end
@@ -71,8 +95,17 @@ end
 
 -- updates
 
-local function checkUpdate()
+-- waiste files from github, plus the script behind the link for the code URL
+local function syncAll()
   local changed, result = update.sync(code)
+  if changed == nil or code ~= update.URL_CODE then return changed, result end
+  local custom, err = update.syncUrl(config.get("waiste.url"))
+  if custom == nil then return nil, "script link: " .. tostring(err) end
+  return changed + custom, result
+end
+
+local function checkUpdate()
+  local changed, result = syncAll()
   if changed == nil then
     api.updateError = result
     api.log("update failed: " .. tostring(result))
@@ -172,7 +205,7 @@ end
 
 local function supervisor()
   while true do
-    if not role.interactive then banner() end
+    if not role.interactive and not role.quiet then banner() end
     api.state, api.error = "ok", nil
     local env = setmetatable({ waiste = api }, { __index = _ENV })
     local fn, loadErr = loadfile("/" .. role.main, nil, env)
@@ -199,7 +232,7 @@ local function main()
   if not code then setup() end
 
   print("checking for updates...")
-  local changed, result = update.sync(code)
+  local changed, result = syncAll()
   if changed == nil then
     printError("update failed: " .. tostring(result))
     sleep(2)
@@ -211,6 +244,7 @@ local function main()
 
   manifest = update.localManifest()
   role = manifest and manifest.roles[code]
+  if code == update.URL_CODE then role = update.urlRole(config.get("waiste.url")) end
   if not role or not fs.exists("/" .. role.main) then
     error(("program for %s is not installed, check http and reboot"):format(code), 0)
   end

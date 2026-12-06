@@ -6,6 +6,8 @@ local M = {}
 
 M.STATE = "/waiste/state"
 M.MANIFEST = "/waiste/manifest.json"
+M.URL_CODE = "URL"                 -- code for "run a script from a link"
+M.CUSTOM = "waiste/custom.lua"     -- where that script is kept
 
 local function readFile(path)
   if not fs.exists(path) then return nil end
@@ -105,6 +107,7 @@ end
 function M.sync(code)
   local manifest, raw = M.fetchManifest()
   if not manifest then return nil, raw end
+  if code == M.URL_CODE then code = nil end
   if code and not manifest.roles[code] then return nil, "unknown code " .. code end
 
   local state = M.loadState()
@@ -138,6 +141,46 @@ function M.sync(code)
   writeFile(M.STATE, textutils.serialize(state))
   writeFile(M.MANIFEST, raw)
   return #staged + removed, manifest
+end
+
+-- scripts from any link
+
+-- turns page links into links to the plain file
+function M.normalizeUrl(url)
+  url = (url or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if not url:match("^https?://") then url = "https://" .. url end
+  local paste = url:match("^https?://pastebin%.com/(%w+)$")
+  if paste then return "https://pastebin.com/raw/" .. paste end
+  local user, repo, rest = url:match("^https?://github%.com/([^/]+)/([^/]+)/blob/(.+)$")
+  if user then return ("https://raw.githubusercontent.com/%s/%s/%s"):format(user, repo, rest) end
+  return url
+end
+
+function M.fetchUrl(url)
+  if not http then return nil, "http is disabled in the CC config" end
+  local res, err = http.get(url, nil, true)
+  if not res then return nil, err end
+  local body = res.readAll()
+  res.close()
+  if not body or body == "" then return nil, "the link returned nothing" end
+  local ok, loadErr = load(body, "=" .. url)
+  if not ok then return nil, "not a lua script: " .. tostring(loadErr) end
+  return body
+end
+
+-- downloads the script behind the link, replaces the installed one if it changed
+-- returns 1 (changed), 0 (same), or nil and an error
+function M.syncUrl(url)
+  local body, err = M.fetchUrl(url)
+  if not body then return nil, err end
+  if readFile("/" .. M.CUSTOM) == body then return 0 end
+  writeFile("/" .. M.CUSTOM, body)
+  return 1
+end
+
+function M.urlRole(url)
+  local host = (url or ""):match("^https?://([^/]+)") or "a link"
+  return { name = "custom", title = "Script from " .. host, main = M.CUSTOM, quiet = true }
 end
 
 return M

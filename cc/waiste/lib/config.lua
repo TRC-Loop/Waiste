@@ -4,6 +4,7 @@ local M = {}
 
 M.DEFS = {
   ["waiste.role"] = { type = "string", description = "5 letter code of the program this computer runs" },
+  ["waiste.url"] = { type = "string", description = "link of the script this computer runs with the code URL" },
   ["waiste.user"] = { type = "string", description = "your name, shown in the db history" },
   ["waiste.repo"] = { type = "string", default = "TRC-Loop/Waiste", description = "github repo the updates come from" },
   ["waiste.ref"] = { type = "string", default = "main", description = "branch the updates come from" },
