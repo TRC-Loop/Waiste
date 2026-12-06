@@ -21,6 +21,8 @@ After the reboot it asks for the code. The DB app codes also ask for your name, 
 | `STATS` | status board: every computer, DB load, events, clock | advanced computer + advanced monitor (8x6 best) + modem |
 | `DSPLY` | slideshow: WAISTE INDUSTRIES, big clock, footer | advanced computer + advanced monitor 8x6 |
 | `IMAGE` | picture frame: shows a picture from `images/` | advanced computer + advanced monitor (8x6 best) |
+| `ROUTR` | router + firewall between your LAN (cable) and the internet (ender modem), live traffic log | computer + wired modem + ender modem (or a `WLESS`) |
+| `WLESS` | wireless router: the ender modem of a router, placed somewhere else on the cable | computer + wired modem + ender modem |
 | `SIREN` | air raid siren | computer + speaker |
 | `BEEPS` | beep on start and on redstone pulses | computer + speaker |
 
@@ -105,6 +107,12 @@ Remote commands go over `waiste_ctl` without a password, like the DB. Anyone on 
 The picture shows on the monitor. The computer's screen only shows it as a preview, while you have the computer open, because computer blocks never show anything on their front face.
 
 Quality: a monitor has 16 colours and each 2x3 pixel block holds 2 of them. The highest resolution is 328x243 pixels (8x6 monitor, text scale 0.5), and smaller monitors have fewer pixels: a 5x3 is about 200x114. Pictures with up to 16 colours (logos, pixel art) keep their exact colours without dithering. Photos get their own palette with dithering and come out grainy. Small text in a picture can't be read below a few pixels per letter. To delete a picture, delete it from `images/`.
+
+## Network: LAN, router, internet
+
+Ender modems are public: everyone on the server can read and fake everything sent over them. Keep your computers on **wired modems only** (the LAN), and give one computer the ender modem: the router (`ROUTR`). It drops everything from outside except the services you open, e.g. `set waiste.router.expose waistedb` to let friends use your DB, and shows every packet live. The ender modem can also sit on a separate wireless router (`WLESS`) on the same cable.
+
+Everything about it, plus the address plan (static addresses from a central address server that stores them in WaisteDB), DNS and websites: [docs/network.md](docs/network.md).
 
 ## WaisteDB
 

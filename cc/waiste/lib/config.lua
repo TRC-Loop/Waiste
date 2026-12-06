@@ -29,6 +29,10 @@ M.DEFS = {
   ["waiste.siren.side"] = { type = "string", description = "only sound while this side has redstone, unset is always on" },
   ["waiste.siren.mode"] = { type = "string", default = "auto", description = "on, off, or auto (follows waiste.siren.side)" },
   ["waiste.beep.side"] = { type = "string", description = "beep on each redstone pulse on this side" },
+  ["waiste.router.expose"] = { type = "string", default = "", description = "services the internet may use, comma separated protocol[=hostname], e.g. waistedb" },
+  ["waiste.router.rateLimit"] = { type = "number", default = 30, description = "requests per 10 seconds one internet computer may send" },
+  ["waiste.router.uplink"] = { type = "number", description = "id of the wireless router (WLESS) a router without ender modem uses, set on first start" },
+  ["waiste.uplink.router"] = { type = "number", description = "id of the router this wireless router belongs to, unset to give it to another router" },
   ["waiste.beep.mode"] = { type = "string", default = "note", description = "note or sine" },
 }
 

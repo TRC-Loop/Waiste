@@ -478,6 +478,7 @@ function rednet.lookup(protocol, host)
       break
     end
   end
+  if host then return nil end
   return table.unpack(results)
 end
 

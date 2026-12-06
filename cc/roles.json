@@ -91,6 +91,18 @@
         "waiste/roles/dbapp.lua"
       ],
       "interactive": true
+    },
+    "ROUTR": {
+      "name": "router",
+      "title": "Router",
+      "main": "waiste/roles/router.lua",
+      "quiet": true
+    },
+    "WLESS": {
+      "name": "wless",
+      "title": "Wireless router",
+      "main": "waiste/roles/wless.lua",
+      "quiet": true
     }
   }
 }

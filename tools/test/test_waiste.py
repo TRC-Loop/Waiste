@@ -778,3 +778,119 @@ def test_script_from_a_link(world):
     world.urls["https://pastebin.com/raw/AbC123"] = 'print("version two") while true do sleep(1) end'
     world.run(310)
     assert "version two" in comp.screen(), comp.screen()
+
+
+# router
+
+
+def base_with_router(world, expose="", uplink=False):
+    """A DB server on a wired LAN, a router (LAN + ender modem), and a friend's computer outside.
+    With uplink the ender modem is on a wireless router (WLESS) on the same cable instead."""
+    srv = world.computer(1)
+    srv.attach("back", "modem", {"net": "lan1"})
+    install(world, srv, "DBSRV")
+    if uplink:
+        antenna = world.computer(3, width=51, height=19)
+        antenna.attach("back", "modem", {"net": "lan1"})
+        antenna.attach("top", "modem")
+        install(world, antenna, "WLESS")
+    router = world.computer(2, width=51, height=19)
+    router.attach("back", "modem", {"net": "lan1"})
+    if not uplink:
+        router.attach("top", "modem")                   # ender modem: the internet
+    if expose:
+        (router.root / ".settings").write_text('{["waiste.router.expose"]="%s",}' % expose)
+    install(world, router, "ROUTR")
+    world.run(35)                                       # resolver finds the LAN db
+    friend = world.computer(9)
+    friend.attach("top", "modem")
+    shutil.copytree(world.github_root, friend.root, dirs_exist_ok=True)
+    return srv, router, friend
+
+
+def run_client(world, comp, body):
+    (comp.root / "prog.lua").write_text('package.path = "/waiste/lib/?.lua;" .. package.path\n' + body)
+    comp.boot("prog.lua")
+    world.run(60, until=lambda: not comp.on)
+
+
+def test_router_blocks_everything_by_default(world):
+    srv, router, friend = base_with_router(world)
+    run_client(world, friend,
+        'rednet.open("top")\n'
+        'rednet.broadcast({ cmd = "reboot" }, "waiste_ctl")\n'      # 'waiste reboot all' from outside
+        'rednet.send(2, { cmd = "reboot" }, "waiste_ctl")\n'
+        'print("db " .. tostring((rednet.lookup("waistedb", "waistedb"))))\n')
+    world.run(3)
+    assert "db nil" in friend.logs, friend.logs
+    boots = len([u for u in world.http_log if u.endswith("manifest.json")])
+    world.run(5)
+    assert srv.on and router.on
+    screen = router.screen()
+    assert "ROUTER #2" in screen and "open: nothing" in screen, screen
+    assert "broadcast waiste_ctl from #9" in screen and "waiste_ctl from #9, not open" in screen, screen
+    # the LAN never sees the friend: the DB server only ever got LAN frames
+    assert not any(cid == 9 and name == "back" for cid, name, _, _ in world.transmissions)
+    assert boots == len([u for u in world.http_log if u.endswith("manifest.json")])
+
+
+def test_router_forwards_an_exposed_service(world):
+    srv, router, friend = base_with_router(world, expose="waistedb")
+    assert "waistedb is on LAN computer #1" in router.screen(), router.screen()
+    run_client(world, friend,
+        'local db = assert(require("waistedb").connect())\n'
+        'local t = db:table("shop", "items")\n'
+        'assert(t:ensure("name!"))\n'
+        'assert(db.server == 2, "found " .. tostring(db.server))\n'     # the router answers for the LAN server
+        'assert(t:insert({ name = "pickaxe" }))\n'
+        'print("rows " .. #assert(t:all()))\n'
+        'rednet.send(2, { cmd = "reboot", reqId = "x" }, "waiste_ctl")\n')
+    assert "rows 1" in friend.logs, friend.logs[-5:]
+    world.run(2)
+    screen = router.screen()
+    assert "open: waistedb" in screen
+    assert "#9 waistedb insert -> #1" in screen or "#9 <- waistedb ok" in screen, screen
+    assert "waiste_ctl from #9, not open" in screen, screen
+    assert router.on and srv.on
+    world.run(35)
+    assert "#9 looked up waistedb" in (router.root / "waiste" / "router.log").read_text()
+
+
+def test_router_rate_limit(world):
+    srv, router, friend = base_with_router(world, expose="waistedb")
+    run_client(world, friend,
+        'rednet.open("top")\n'
+        'for i = 1, 40 do rednet.send(2, { op = "ping", reqId = "p" .. i }, "waistedb") end\n'
+        'sleep(1)\n')
+    world.run(2)
+    assert "over 30 requests in 10s" in router.screen(), router.screen()
+
+
+def test_router_through_a_wireless_router(world):
+    srv, router, friend = base_with_router(world, expose="waistedb", uplink=True)
+    antenna = world.computers[3]
+    assert "internet: wireless router #3" in router.screen(), router.screen()
+    assert "router        #2" in antenna.screen(), antenna.screen()
+    run_client(world, friend,
+        'local db = assert(require("waistedb").connect())\n'
+        'local t = db:table("shop", "items")\n'
+        'assert(t:ensure("name!"))\n'
+        'assert(t:insert({ name = "torch" }))\n'
+        'print("rows " .. #assert(t:all()) .. " via " .. db.server)\n'
+        'rednet.send(3, { cmd = "transmit", channel = 1, reply = 9, frame = {} }, "waiste_uplink")\n'
+        'rednet.send(2, { cmd = "reboot" }, "waiste_ctl")\n')
+    assert "rows 1 via 2" in friend.logs, friend.logs[-5:]
+    world.run(2)
+    assert "waiste_ctl from #9, not open" in router.screen(), router.screen()
+    assert router.on and srv.on and antenna.on
+    # the friend's fake 'transmit' never reached the antenna: its ender modem isn't open for rednet
+    assert "to internet" in antenna.screen()
+
+
+def test_wireless_router_belongs_to_the_first_router(world):
+    srv, router, friend = base_with_router(world, uplink=True)
+    other = world.computer(4, width=51, height=19)
+    other.attach("back", "modem", {"net": "lan1"})
+    install(world, other, "ROUTR")
+    world.run(35)
+    assert "belongs to #2" in world.computers[3].screen(), world.computers[3].screen()
