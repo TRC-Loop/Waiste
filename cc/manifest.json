@@ -1,5 +1,5 @@
 {
- "commit": "6a89208c93c1e443397e868100c03c08dfe28131",
+ "commit": "ac805bf824f858210a1a8811fb6fdd98afe3c363",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -9,31 +9,35 @@
   "waiste/lib/net.lua",
   "waiste/lib/clock.lua",
   "waiste/lib/update.lua",
-  "waiste/lib/picker.lua"
+  "waiste/lib/picker.lua",
+  "waiste/lib/rpc.lua"
  ],
  "files": {
   "startup.lua": "0613b8d6-360",
-  "waiste/bin/waiste.lua": "54f2aa2e-3756",
-  "waiste/boot.lua": "34436897-8593",
+  "waiste/bin/waiste.lua": "2b9592b2-3859",
+  "waiste/boot.lua": "3e2b656d-9433",
   "waiste/lib/clock.lua": "15d6ad67-800",
-  "waiste/lib/config.lua": "543d7298-4110",
+  "waiste/lib/config.lua": "3668f00d-4520",
   "waiste/lib/hash.lua": "07414614-416",
   "waiste/lib/monitor.lua": "4eb08bb7-4078",
-  "waiste/lib/net.lua": "3647dcfd-2545",
-  "waiste/lib/picker.lua": "5614a6cb-6551",
+  "waiste/lib/net.lua": "006c7d76-2722",
+  "waiste/lib/picker.lua": "4bee1a62-7142",
   "waiste/lib/pixel.lua": "61c84cb1-5932",
+  "waiste/lib/rpc.lua": "0bf9a93b-3310",
   "waiste/lib/ui.lua": "4b8bcd80-12679",
   "waiste/lib/update.lua": "56a43d00-6601",
-  "waiste/lib/waistedb.lua": "1d092a20-6613",
+  "waiste/lib/waistedb.lua": "4c3ccb56-7041",
   "waiste/roles/beep.lua": "5c9758d7-1690",
   "waiste/roles/dbapp.lua": "191df88a-18116",
   "waiste/roles/dbserver.lua": "39178ebd-21345",
+  "waiste/roles/dhcp.lua": "4c8809e6-8824",
   "waiste/roles/display.lua": "519b9961-5756",
+  "waiste/roles/dns.lua": "22597fb6-8008",
   "waiste/roles/image.lua": "2dc4097f-11280",
-  "waiste/roles/router.lua": "1bf30a40-16418",
+  "waiste/roles/router.lua": "3dd20f8e-23228",
   "waiste/roles/siren.lua": "1c66ab0a-3106",
   "waiste/roles/status.lua": "4f135b75-15709",
-  "waiste/roles/trmnl.lua": "0498542a-13100",
+  "waiste/roles/trmnl.lua": "06475fb2-13262",
   "waiste/roles/wless.lua": "68217c4d-4527"
  },
  "roles": {
@@ -71,6 +75,24 @@
    "main": "waiste/roles/dbserver.lua",
    "name": "dbserver",
    "title": "WaisteDB server"
+  },
+  "DHCPS": {
+   "files": [
+    "waiste/lib/waistedb.lua"
+   ],
+   "main": "waiste/roles/dhcp.lua",
+   "name": "dhcp",
+   "quiet": true,
+   "title": "Address server (DHCP)"
+  },
+  "DNSRV": {
+   "files": [
+    "waiste/lib/waistedb.lua"
+   ],
+   "main": "waiste/roles/dns.lua",
+   "name": "dns",
+   "quiet": true,
+   "title": "DNS server"
   },
   "DSPLY": {
    "files": [
@@ -131,5 +153,5 @@
    "title": "Wireless router"
   }
  },
- "version": "1f064b38"
+ "version": "07958853"
 }
