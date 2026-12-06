@@ -151,6 +151,22 @@ def test_files_come_from_the_manifest_commit(world, github, tmp_path):
     assert "pushed" not in (srv.root / "waiste" / "boot.lua").read_text()
 
 
+def test_install_waits_for_github_cache(world, github):
+    """The cached manifest is older than the files: the installer retries until it matches."""
+    boot = github / "waiste" / "boot.lua"
+    good = boot.read_text()
+    boot.write_text(good + "\n-- newer than the cached manifest\n")
+    comp = world.computer(3)
+    (comp.root / "install.lua").write_bytes((world.github_root / "install.lua").read_bytes())
+    comp.boot("install.lua")
+    world.run(20)
+    assert "cache is behind" in comp.screen(), comp.screen()
+    assert not (comp.root / "waiste" / "boot.lua").exists()
+    boot.write_text(good)          # cache caught up
+    world.run(20)
+    assert (comp.root / "waiste" / "boot.lua").read_text() == good
+
+
 def test_manifest_commit_option():
     text = manifest_tool.build("0123456789abcdef0123456789abcdef01234567")
     assert json.loads(text)["commit"] == "0123456789abcdef0123456789abcdef01234567"

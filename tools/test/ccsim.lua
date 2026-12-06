@@ -374,25 +374,80 @@ end
 
 redstone = { getInput = function() return false end }
 
--- rednet: python moves serialised messages between computers
+-- modems: python delivers transmissions to every modem on the same network
+-- (a wired cable, or "air" for wireless and ender modems). rednet is built on top like CC's.
 
-local open = {}
-rednet = {}
-function rednet.open(name) open[name] = true end
-function rednet.close(name) if name then open[name] = nil else open = {} end end
+local function newModem(name, wireless)
+  local channels = {}
+  local m = {}
+  function m.open(ch) channels[ch] = true end
+  function m.close(ch) channels[ch] = nil end
+  function m.closeAll() channels = {} end
+  function m.isOpen(ch) return channels[ch] == true end
+  function m.isWireless() return wireless end
+  function m.transmit(ch, reply, msg) py.modem_transmit(name, ch, reply, textutils.serialize(msg)) end
+  return m
+end
+
+function __attachModem(name, wireless)
+  peripheral.attach(name, "modem", newModem(name, wireless))
+end
+
+local CHANNEL_BROADCAST, CHANNEL_REPEAT = 65535, 65533
+local myId = os.getComputerID()
+local seen, hosted = {}, {}
+
+rednet = { CHANNEL_BROADCAST = CHANNEL_BROADCAST, CHANNEL_REPEAT = CHANNEL_REPEAT }
+
+-- like CC: a modem is open for rednet when both its id channel and the broadcast channel are open
+local function modemOpen(name)
+  local m = peripheral.wrap(name)
+  return m and m.__kind == "modem" and m.isOpen(myId) and m.isOpen(CHANNEL_BROADCAST)
+end
+
+function rednet.open(name)
+  local m = peripheral.wrap(name)
+  if not m or m.__kind ~= "modem" then error("No such modem: " .. tostring(name), 0) end
+  m.open(myId)
+  m.open(CHANNEL_BROADCAST)
+end
+function rednet.close(name)
+  for _, n in ipairs(name and { name } or peripheral.getNames()) do
+    local m = peripheral.wrap(n)
+    if m and m.__kind == "modem" then m.close(myId) m.close(CHANNEL_BROADCAST) end
+  end
+end
 function rednet.isOpen(name)
-  if name then return open[name] == true end
-  return next(open) ~= nil
+  if name then return modemOpen(name) == true end
+  for _, n in ipairs(peripheral.getNames()) do
+    if modemOpen(n) then return true end
+  end
+  return false
 end
+
 function rednet.send(id, msg, protocol)
-  if not rednet.isOpen() then error("No open sides", 0) end
-  py.rednet_send(id, textutils.serialize(msg), protocol)
-  return true
+  local frame = { nMessageID = math.random(1, 2147483647), nRecipient = id, nSender = myId, message = msg, sProtocol = protocol }
+  seen[frame.nMessageID] = true
+  if id == myId then
+    os.queueEvent("rednet_message", myId, msg, protocol)
+    return true
+  end
+  local sent = false
+  local names = peripheral.getNames()
+  table.sort(names)
+  for _, n in ipairs(names) do
+    if modemOpen(n) then
+      local m = peripheral.wrap(n)
+      m.transmit(id, myId, frame)
+      m.transmit(CHANNEL_REPEAT, myId, frame)
+      sent = true
+    end
+  end
+  if not sent then error("No open sides", 0) end
+  return sent
 end
-function rednet.broadcast(msg, protocol)
-  if not rednet.isOpen() then error("No open sides", 0) end
-  py.rednet_send(-1, textutils.serialize(msg), protocol)
-end
+function rednet.broadcast(msg, protocol) return rednet.send(CHANNEL_BROADCAST, msg, protocol) end
+
 function rednet.receive(protocol, timeout)
   local timer = timeout and os.startTimer(timeout)
   while true do
@@ -405,10 +460,46 @@ function rednet.receive(protocol, timeout)
     end
   end
 end
-function rednet.host(protocol, host) py.rednet_host(protocol, host) end
-function rednet.lookup(protocol, host) return py.rednet_lookup(protocol, host) end
-function __deliver(sender, text, protocol)
-  if rednet.isOpen() then os.queueEvent("rednet_message", sender, textutils.unserialize(text), protocol) end
+
+function rednet.host(protocol, host) hosted[protocol] = host end
+function rednet.unhost(protocol) hosted[protocol] = nil end
+function rednet.lookup(protocol, host)
+  if host and hosted[protocol] == host then return myId end
+  local results = {}
+  rednet.broadcast({ sType = "lookup", sProtocol = protocol, sHostname = host }, "dns")
+  local timer = os.startTimer(2)
+  while true do
+    local event, a, b, c = os.pullEvent()
+    if event == "rednet_message" and c == "dns" and type(b) == "table" and b.sType == "lookup response"
+      and b.sProtocol == protocol and (host == nil or b.sHostname == host) then
+      if host then os.cancelTimer(timer) return a end
+      results[#results + 1] = a
+    elseif event == "timer" and a == timer then
+      break
+    end
+  end
+  return table.unpack(results)
+end
+
+-- the modem part of CC's rednet daemon
+function __modemDeliver(name, channel, reply, text)
+  local m = peripheral.wrap(name)
+  if not m or not m.isOpen(channel) then return end
+  local msg = textutils.unserialize(text)
+  os.queueEvent("modem_message", name, channel, reply, msg, 0)
+  if modemOpen(name) and (channel == myId or channel == CHANNEL_BROADCAST) and type(msg) == "table"
+    and msg.nMessageID and not seen[msg.nMessageID] then
+    seen[msg.nMessageID] = true
+    local sender = msg.nSender or reply
+    if msg.sProtocol == "dns" and type(msg.message) == "table" and msg.message.sType == "lookup" then
+      local want = msg.message
+      local mine = hosted[want.sProtocol]
+      if mine and (want.sHostname == nil or want.sHostname == mine) then
+        rednet.send(sender, { sType = "lookup response", sProtocol = want.sProtocol, sHostname = mine }, "dns")
+      end
+    end
+    os.queueEvent("rednet_message", sender, msg.message, msg.sProtocol)
+  end
 end
 
 -- http

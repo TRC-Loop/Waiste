@@ -50,7 +50,10 @@ class Computer:
             if kind == "monitor":
                 self.monitors[name] = g["__attachMonitor"](name, *extra)
             else:
-                g.peripheral.attach(name, kind, self.lua.table_from(extra or {}))
+                if kind == "modem":
+                    g["__attachModem"](name, "net" not in (extra or {}))
+                else:
+                    g.peripheral.attach(name, kind, self.lua.table_from(extra or {}))
         self.native = g["__native"]
         if program is None:
             self.co = None
@@ -155,9 +158,7 @@ class Computer:
             "reboot": reboot,
             "shutdown": shutdown,
             "log": lambda s: self.logs.append(str(s)),
-            "rednet_send": lambda target, text, proto: w.rednet(self, target, text, proto),
-            "rednet_host": lambda proto, host: self.hosts.add((proto, host)),
-            "rednet_lookup": lambda proto, host: w.lookup(self, proto, host),
+            "modem_transmit": lambda name, ch, reply, text: w.transmit(self, name, ch, reply, text),
             "http_get": w.http_get,
         }
 
@@ -236,6 +237,7 @@ class World:
         self.commits = {}   # commit id -> folder with cc/ as it was in that commit
         self.http_log = []
         self.urls = {}   # other links: url -> body
+        self.transmissions = []   # (computer id, modem, channel, text) of everything sent
 
     def computer(self, cid, **kw):
         c = Computer(self, cid, self.tmp / f"computer{cid}", **kw)
@@ -274,18 +276,24 @@ class World:
     def cancel_timer(self, tid):
         self.timer_owner.pop(tid, None)
 
-    def rednet(self, sender, target, text, proto):
-        for c in self.computers.values():
-            if c is sender or not c.on:
-                continue
-            if target == -1 or target == c.id:
-                c.lua.globals()["__deliver"](sender.id, text, proto)
+    @staticmethod
+    def modem_network(extra):
+        """attach(name, "modem") is wireless, {"net": "lan1"} is a wired modem on cable lan1."""
+        net = (extra or {}).get("net")
+        return ("wire", net) if net else ("air", None)
 
-    def lookup(self, comp, proto, host):
-        for c in self.computers.values():
-            if c.on and (proto, host) in c.hosts:
-                return c.id
-        return None
+    def transmit(self, sender, name, channel, reply, text):
+        net = None
+        for n, kind, extra in sender.peripherals:
+            if n == name and kind == "modem":
+                net = self.modem_network(extra)
+        self.transmissions.append((sender.id, name, channel, text))
+        for c in list(self.computers.values()):
+            if not c.on:
+                continue
+            for n, kind, extra in c.peripherals:
+                if kind == "modem" and self.modem_network(extra) == net and not (c is sender and n == name):
+                    c.lua.globals()["__modemDeliver"](n, channel, reply, text)
 
     def http_get(self, url):
         self.http_log.append(url)

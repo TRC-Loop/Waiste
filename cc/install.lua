@@ -29,9 +29,32 @@ local function save(path, text)
 end
 
 print("installing waiste...")
-local raw = get("manifest.json")
-local manifest = textutils.unserializeJSON(raw)
-if type(manifest) ~= "table" or type(manifest.core) ~= "table" then error("manifest is broken", 0) end
+
+-- downloads the core files of one manifest, nil and a message if github's cache is behind
+local function download(manifest)
+  local files = {}
+  for _, path in ipairs(manifest.core) do
+    local body = get(path, manifest.commit)
+    if hashOf(body) ~= manifest.files[path] then return nil, path end
+    files[path] = body
+  end
+  return files
+end
+
+-- github caches the manifest for up to 5 minutes, so right after a change the copy can be old.
+-- keep asking until it matches instead of giving up
+local raw, manifest, files
+for try = 1, 24 do
+  raw = get("manifest.json")
+  manifest = textutils.unserializeJSON(raw)
+  if type(manifest) ~= "table" or type(manifest.core) ~= "table" then error("manifest is broken", 0) end
+  local bad
+  files, bad = download(manifest)
+  if files then break end
+  if try == 24 then error(bad .. ": github still sends an old copy, try again later", 0) end
+  print(("github's cache is behind (%s), retrying in 15s (%d/24)"):format(bad, try))
+  sleep(15)
+end
 
 -- keep a startup that is not ours
 if fs.exists("/startup.lua") and not fs.exists("/waiste/boot.lua") then
@@ -42,9 +65,7 @@ end
 
 local state = { files = {} }
 for _, path in ipairs(manifest.core) do
-  local body = get(path, manifest.commit)
-  if hashOf(body) ~= manifest.files[path] then error(path .. ": github sent an old copy, try again in a minute", 0) end
-  save("/" .. path, body)
+  save("/" .. path, files[path])
   state.files[path] = manifest.files[path]
   print("  " .. path)
 end
