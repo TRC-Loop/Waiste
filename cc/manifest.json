@@ -1,5 +1,5 @@
 {
- "commit": "22497fb7dde1e840c232023230191332bde84b5e",
+ "commit": "862dc9a9dbc8eb216172ba3cc0e3684fd3990224",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -16,10 +16,10 @@
   "waiste/bin/waiste.lua": "54f2aa2e-3756",
   "waiste/boot.lua": "742ec63e-7761",
   "waiste/lib/clock.lua": "15d6ad67-800",
-  "waiste/lib/config.lua": "54888ae7-3924",
+  "waiste/lib/config.lua": "543d7298-4110",
   "waiste/lib/hash.lua": "07414614-416",
   "waiste/lib/monitor.lua": "4eb08bb7-4078",
-  "waiste/lib/net.lua": "65f429c9-805",
+  "waiste/lib/net.lua": "5f02725e-1851",
   "waiste/lib/picker.lua": "5614a6cb-6551",
   "waiste/lib/pixel.lua": "61c84cb1-5932",
   "waiste/lib/ui.lua": "4b8bcd80-12679",
@@ -30,11 +30,11 @@
   "waiste/roles/dbserver.lua": "39178ebd-21345",
   "waiste/roles/display.lua": "519b9961-5756",
   "waiste/roles/image.lua": "2dc4097f-11280",
-  "waiste/roles/router.lua": "137db604-12896",
+  "waiste/roles/router.lua": "05950267-15504",
   "waiste/roles/siren.lua": "1c66ab0a-3106",
   "waiste/roles/status.lua": "4f135b75-15709",
   "waiste/roles/trmnl.lua": "0498542a-13100",
-  "waiste/roles/wless.lua": "05c493f7-4173"
+  "waiste/roles/wless.lua": "37be08cb-4232"
  },
  "roles": {
   "BEEPS": {
@@ -131,5 +131,5 @@
    "title": "Wireless router"
   }
  },
- "version": "29e3f147"
+ "version": "0b09e42c"
 }
