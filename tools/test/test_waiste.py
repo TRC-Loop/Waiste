@@ -39,7 +39,7 @@ def install(world, comp, code, user=None):
     (comp.root / "install.lua").write_bytes((world.github_root / "install.lua").read_bytes())
     comp.boot("install.lua")
     world.run(3)
-    assert "code:" in comp.screen(), comp.screen()
+    assert "WAISTE setup" in comp.screen(), comp.screen()
     comp.type(code + "\n")
     if user is not None:
         world.run(1)
@@ -144,7 +144,8 @@ def test_unknown_code_is_asked_again(world):
     world.run(3)
     comp.type("NOPE1\n")
     world.run(1)
-    assert "unknown code" in comp.screen()
+    assert "nothing matches" in comp.screen()
+    assert "WAISTE setup" in comp.screen()
 
 
 def test_update_all_installs_new_version(world, github):
@@ -540,17 +541,18 @@ def test_monitor_picker(world):
     board.boot()
     world.run(4)
     screen = board.screen()
-    assert "Which monitor" in screen, screen
-    assert "monitor_0  used by display-6 (#6 DSPLY)" in screen, screen
-    assert "monitor_1  free" in screen
+    assert "Monitor for the status board" in screen, screen
+    assert "monitor_0 used by display-6 (#6 DSPLY)" in screen, screen
+    assert "monitor_1 free" in screen
     big_name = "".join(row[0] for row in board.monitor_cells("monitor_1")[0])
     assert any(ord(ch) > 128 for ch in big_name)   # free monitor shows its name
-    board.type("1\n")
+    board.key("enter")
     world.run(1)
-    assert "use it anyway" in board.screen()
-    board.type("n\n")
+    assert "take it anyway" in board.screen()
+    board.type("n")
     world.run(1)
-    board.type("2\n")
+    board.key("down")
+    board.key("enter")
     world.run(5)
     text = "\n".join(row[0] for row in board.monitor_cells("monitor_1")[0])
     assert "SERVICES" in text, board.screen()
@@ -558,8 +560,64 @@ def test_monitor_picker(world):
     # saved: no question after a reboot, and a missing monitor gives a clear error
     board.boot()
     world.run(4)
-    assert "Which monitor" not in board.screen()
+    assert "Monitor for" not in board.screen()
     board.lua.execute('settings.set("waiste.status.monitor", "monitor_9") settings.save()')
     board.boot()
     world.run(2)
     assert "monitor monitor_9 is gone" in board.screen()
+
+
+# picture frame and picker
+
+
+def make_pictures(github, count):
+    import images
+    from PIL import Image
+    src = github.parent / "pictures"
+    src.mkdir(exist_ok=True)
+    for i in range(count):
+        Image.new("RGB", (64 + i, 48), ((i * 40) % 256, 120, 200)).save(src / f"pic{i:02d}.png")
+    images.build(src, github / "images")
+
+
+def test_picture_frame(world, github):
+    make_pictures(github, 30)
+    frame = world.computer(8, width=26, height=20)
+    frame.attach("top", "modem")
+    frame.attach("monitor_0", "monitor", (164, 81))
+    install(world, frame, "IMAGE")
+    world.run(2)
+    screen = frame.screen()
+    assert "Pictures for monitor_0" in screen and "30 pictures" in screen, screen
+    assert "pic00" in screen and "pic29" not in screen          # list scrolls
+    frame.push("mouse_scroll", 20, 2, 5)
+    world.run(0.5)
+    assert "pic29" in frame.screen() or "pic2" in frame.screen()
+    frame.type("pic07\n")                                       # filter, then enter
+    world.run(0.5)
+    assert "Show on monitor_0" in frame.screen(), frame.screen()
+    frame.key("enter")
+    world.run(5)
+    cells, palette = frame.monitor_cells()
+    assert any(ord(ch) >= 128 for row in cells for ch in row[0])
+    assert ((7 * 40) % 256, 120, 200) in [((p >> 16) & 255, (p >> 8) & 255, p & 255) for p in palette]
+    assert "waiste.image.name" in (frame.root / ".settings").read_text()
+    # after a reboot the saved picture comes back without asking
+    frame.boot()
+    world.run(5)
+    cells2, _ = frame.monitor_cells()
+    assert cells2 == cells
+    assert len(list((frame.root / "waiste/images").glob("*.wimg"))) == 1
+
+
+def test_setup_list_scrolls_on_pocket(world):
+    pocket = world.computer(9, width=26, height=8)
+    (pocket.root / "install.lua").write_bytes((world.github_root / "install.lua").read_bytes())
+    pocket.boot("install.lua")
+    world.run(3)
+    screen = pocket.screen()
+    assert "BEEPS" in screen and "STATS" not in screen, screen
+    for _ in range(8):
+        pocket.key("down")
+    world.run(0.5)
+    assert "STATS" in pocket.screen() or "SIREN" in pocket.screen()

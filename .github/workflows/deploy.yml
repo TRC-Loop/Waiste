@@ -5,9 +5,9 @@ name: test and deploy
 on:
   push:
     branches: [main]
-    paths: ["cc/**", "tools/**", ".github/workflows/deploy.yml"]
+    paths: ["cc/**", "images/**", "tools/**", ".github/workflows/deploy.yml"]
   pull_request:
-    paths: ["cc/**", "tools/**"]
+    paths: ["cc/**", "images/**", "tools/**"]
   workflow_dispatch:
 
 concurrency:
@@ -33,20 +33,23 @@ jobs:
       - name: test
         run: python -m pytest tools/test -q
 
+      - name: convert pictures
+        run: python tools/images.py
+
       - name: build manifest
         run: python tools/manifest.py
 
       - name: publish manifest
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
-          if git diff --quiet -- cc/manifest.json && git ls-files --error-unmatch cc/manifest.json >/dev/null 2>&1; then
-            echo "manifest unchanged"
+          git add cc/manifest.json cc/images
+          if git diff --cached --quiet; then
+            echo "nothing to publish"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add cc/manifest.json
-          git commit -m "deploy: update manifest"
+          git commit -m "deploy: update manifest and pictures"
           for i in 1 2 3; do
             git pull --rebase origin main && git push origin HEAD:main && exit 0
             sleep 5

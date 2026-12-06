@@ -4,6 +4,7 @@
 local config = require("config")
 local net = require("net")
 local pixel = require("pixel")
+local picker = require("picker")
 
 local M = {}
 
@@ -66,43 +67,27 @@ local function ask(setting, title, names)
   for _, name in ipairs(names) do
     if not used[name] then pcall(label, name, name) end
   end
-  term.setBackgroundColour(colours.black)
-  term.setTextColour(colours.white)
-  term.clear()
-  term.setCursorPos(1, 1)
-  print("Which monitor should " .. title .. " use?")
-  print("free monitors show their name now")
-  print("")
-  for i, name in ipairs(names) do
-    term.setTextColour(used[name] and colours.orange or colours.lime)
-    write(("%2d  "):format(i))
-    term.setTextColour(colours.white)
-    write(name)
-    term.setTextColour(colours.lightGrey)
-    print(used[name] and ("  used by " .. used[name]) or "  free")
+  local items = {}
+  for _, name in ipairs(names) do
+    items[#items + 1] = {
+      label = name,
+      detail = used[name] and ("used by " .. used[name]) or "free",
+      colour = used[name] and colours.orange or nil,
+      value = name,
+    }
   end
-  term.setTextColour(colours.white)
-  print("")
   local choice
   while not choice do
-    write("number: ")
-    local n = tonumber(read())
-    local name = n and names[n]
-    if not name then
-      printError("pick a number from the list")
-    elseif used[name] then
-      print(("%s is used by %s"):format(name, used[name]))
-      write("use it anyway? (y/n) ")
-      if (read() or ""):lower() == "y" then choice = name end
-    else
-      choice = name
-    end
+    local name = picker.choose({ title = "Monitor for " .. title, subtitle = "free monitors show their name now", items = items })
+    if not used[name] or picker.confirm(name .. " is used, take it anyway?") then choice = name end
   end
   for _, name in ipairs(names) do
     if name ~= choice and not used[name] then pcall(clearMonitor, name) end
   end
   config.set(setting, choice)
-  print("saved, change it later with: waiste monitor")
+  term.setBackgroundColour(colours.black)
+  term.clear()
+  term.setCursorPos(1, 1)
   return choice
 end
 

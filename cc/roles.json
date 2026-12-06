@@ -7,7 +7,8 @@
     "waiste/lib/hash.lua",
     "waiste/lib/net.lua",
     "waiste/lib/clock.lua",
-    "waiste/lib/update.lua"
+    "waiste/lib/update.lua",
+    "waiste/lib/picker.lua"
   ],
   "roles": {
     "DBSRV": {
@@ -69,6 +70,16 @@
       "name": "beep",
       "title": "Beeper",
       "main": "waiste/roles/beep.lua"
+    },
+    "IMAGE": {
+      "name": "picture",
+      "title": "Picture frame",
+      "main": "waiste/roles/image.lua",
+      "files": [
+        "waiste/lib/pixel.lua",
+        "waiste/lib/monitor.lua"
+      ],
+      "monitor": "waiste.image.monitor"
     }
   }
 }

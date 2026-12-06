@@ -1,0 +1,245 @@
+-- picture frame: shows a picture from the repo's images/ folder on a monitor
+-- the computer's own screen lists the pictures, click one to show it
+local config = require("config")
+local hash = require("hash")
+local picker = require("picker")
+local pixel = require("pixel")
+local update = require("update")
+
+local CACHE = "/waiste/images"
+local YIELD_ROWS = 20
+
+local monitor, monitorName = require("monitor").get("waiste.image.monitor", "the picture frame")
+if waiste then waiste.info.monitor = monitorName end
+
+-- pictures
+
+local function fetch(path)
+  if not http then return nil, "http is disabled in the CC config" end
+  local res, err = http.get(update.baseUrl() .. path .. "?t=" .. os.epoch("utc"), nil, true)
+  if not res then return nil, err end
+  local body = res.readAll()
+  res.close()
+  return body
+end
+
+local function readFile(path)
+  if not fs.exists(path) then return nil end
+  local f = fs.open(path, "rb")
+  local text = f.readAll()
+  f.close()
+  return text
+end
+
+local function writeFile(path, text)
+  local f = assert(fs.open(path, "wb"))
+  f.write(text)
+  f.close()
+end
+
+local function loadIndex()
+  local body, err = fetch("images/index.json")
+  if body then
+    writeFile(CACHE .. "/index.json", body)
+  else
+    body = readFile(CACHE .. "/index.json")
+    if not body then return nil, err end
+  end
+  local index = textutils.unserializeJSON(body)
+  if type(index) ~= "table" then return nil, "picture list is broken" end
+  return index
+end
+
+-- the picture file, from the cache or github. only the current picture is kept on disk
+local function loadPicture(entry)
+  local path = CACHE .. "/" .. entry.file
+  local text = readFile(path)
+  if not text or hash.of(text) ~= entry.hash then
+    local body, err = fetch("images/" .. entry.file)
+    if not body then return nil, err end
+    if hash.of(body) ~= entry.hash then return nil, "github sent an old copy, try again in a few minutes" end
+    for _, file in ipairs(fs.list(CACHE)) do
+      if file:match("%.wimg$") then fs.delete(fs.combine(CACHE, file)) end
+    end
+    writeFile(path, body)
+    text = body
+  end
+  return text
+end
+
+local function parse(text)
+  local lines = {}
+  for line in text:gmatch("[^\n]+") do lines[#lines + 1] = line end
+  if lines[1] ~= "WIMG 1" then return nil, "not a picture file" end
+  local w, h = lines[2]:match("^(%d+) (%d+)$")
+  w, h = tonumber(w), tonumber(h)
+  local palette = {}
+  for hex in lines[3]:gmatch("%x%x%x%x%x%x") do palette[#palette + 1] = tonumber(hex, 16) end
+  if not w or #palette ~= 16 or #lines < h + 3 then return nil, "picture file is broken" end
+  local rows = {}
+  for y = 1, h do rows[y] = lines[y + 3] end
+  return { w = w, h = h, palette = palette, rows = rows }
+end
+
+-- drawing
+
+local function distance(a, b)
+  local dr = math.floor(a / 65536) - math.floor(b / 65536)
+  local dg = math.floor(a / 256) % 256 - math.floor(b / 256) % 256
+  local db = a % 256 - b % 256
+  return dr * dr + dg * dg + db * db
+end
+
+local HEX = "0123456789abcdef"
+
+-- each 2x3 block can only show 2 colours: keep the 2 most common, map the rest to the nearer
+local function fixBlocks(c, pic)
+  local near = {}
+  for i = 1, 16 do
+    near[HEX:sub(i, i)] = {}
+    for j = 1, 16 do near[HEX:sub(i, i)][HEX:sub(j, j)] = distance(pic.palette[i], pic.palette[j]) end
+  end
+  local px, w = c.px, c.w
+  for by = 0, c.h - 3, 3 do
+    for bx = 0, w - 2, 2 do
+      local base = by * w + bx + 1
+      local idx = { base, base + 1, base + w, base + w + 1, base + 2 * w, base + 2 * w + 1 }
+      local counts, order = {}, {}
+      for k = 1, 6 do
+        local p = px[idx[k]]
+        if not counts[p] then counts[p] = 0 order[#order + 1] = p end
+        counts[p] = counts[p] + 1
+      end
+      if #order > 2 then
+        table.sort(order, function(a, b) return counts[a] > counts[b] end)
+        local a, b = order[1], order[2]
+        for k = 1, 6 do
+          local p = px[idx[k]]
+          if p ~= a and p ~= b then px[idx[k]] = near[p][a] <= near[p][b] and a or b end
+        end
+      end
+    end
+    if (by / 3) % YIELD_ROWS == 0 then sleep(0) end
+  end
+end
+
+-- scales the picture to fit the screen, keeps the aspect ratio, fills the rest with its darkest colour
+local function draw(target, pic)
+  for i = 1, 16 do target.setPaletteColour(2 ^ (i - 1), pic.palette[i]) end
+  local w, h = target.getSize()
+  local c = pixel.canvas(w * 2, h * 3)
+  -- tools/images.py puts transparent parts on the brand background, use the same for the borders
+  local darkest, best = "0", math.huge
+  for i = 1, 16 do
+    local v = distance(pic.palette[i], 0x0D1117)
+    if v < best then darkest, best = HEX:sub(i, i), v end
+  end
+  pixel.clear(c, darkest)
+  local scale = math.min(c.w / pic.w, c.h / pic.h)
+  local dw, dh = math.floor(pic.w * scale), math.floor(pic.h * scale)
+  local ox, oy = math.floor((c.w - dw) / 2), math.floor((c.h - dh) / 2)
+  for y = 0, dh - 1 do
+    local row = pic.rows[math.min(pic.h, math.floor(y / scale) + 1)]
+    local line = (oy + y) * c.w + ox + 1
+    for x = 0, dw - 1 do
+      local sx = math.min(pic.w, math.floor(x / scale) + 1)
+      c.px[line + x] = row:sub(sx, sx)
+    end
+    if y % (YIELD_ROWS * 3) == 0 then sleep(0) end
+  end
+  fixBlocks(c, pic)
+  pixel.present(target, c, 1, {})
+end
+
+local function showOnMonitor(entry, pic)
+  monitor.setTextScale(config.get("waiste.image.scale"))
+  draw(monitor, pic)
+  config.set("waiste.image.name", entry.name)
+  if waiste then waiste.info.summary = "showing " .. entry.name end
+end
+
+-- shows the picture on this computer until a key or click
+local function preview(pic)
+  draw(term, pic)
+  local w, h = term.getSize()
+  term.setCursorPos(1, h)
+  term.setBackgroundColour(colours.black)
+  term.setTextColour(colours.white)
+  term.write(("press any key"):sub(1, w))
+  repeat local event = os.pullEvent() until event == "key" or event == "mouse_click"
+  for i = 0, 15 do term.setPaletteColour(2 ^ i, term.nativePaletteColour(2 ^ i)) end
+end
+
+local function status(text, colour)
+  local _, h = term.getSize()
+  term.setCursorPos(1, h)
+  term.setBackgroundColour(colours.black)
+  term.setTextColour(colour or colours.white)
+  term.clearLine()
+  term.write(text)
+end
+
+local function byName(index, name)
+  for _, entry in ipairs(index) do
+    if entry.name == name then return entry end
+  end
+end
+
+local function open(entry)
+  status("loading " .. entry.name .. "...")
+  local text, err = loadPicture(entry)
+  local pic
+  if text then pic, err = parse(text) end
+  if not pic then
+    status(err, colours.red)
+    sleep(3)
+    return nil
+  end
+  return pic
+end
+
+-- start
+
+if not fs.isDir(CACHE) then fs.makeDir(CACHE) end
+local index, err = loadIndex()
+local current = config.get("waiste.image.name")
+if index and current and byName(index, current) then
+  local pic = open(byName(index, current))
+  if pic then showOnMonitor(byName(index, current), pic) end
+end
+
+while true do
+  local items = {}
+  for _, entry in ipairs(index or {}) do
+    items[#items + 1] = {
+      label = entry.name,
+      detail = (entry.name == current and "showing  " or "") .. entry.width .. "x" .. entry.height,
+      colour = entry.name == current and colours.lime or nil,
+      value = entry,
+    }
+  end
+  items[#items + 1] = { label = "(reload list)", detail = "after uploading to images/", value = "reload" }
+  local choice = picker.choose({
+    title = "Pictures for " .. monitorName,
+    subtitle = index and (#index .. " pictures, upload more to images/ in the repo") or ("no list: " .. tostring(err)),
+    items = items,
+    empty = "no pictures yet",
+  })
+  if choice == "reload" then
+    index, err = loadIndex()
+  else
+    local options = { { label = "Show on " .. monitorName, value = "monitor" } }
+    if term.isColour() then options[#options + 1] = { label = "Preview on this computer", value = "here" } end
+    options[#options + 1] = { label = "Back", value = "back" }
+    local where = picker.choose({ title = choice.name, items = options })
+    if where ~= "back" then
+      local pic = open(choice)
+      if pic and where == "monitor" then
+        showOnMonitor(choice, pic)
+        current = choice.name
+      elseif pic then
+        preview(pic)
+      end
+    end
+  end
+end

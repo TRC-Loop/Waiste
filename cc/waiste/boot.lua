@@ -6,6 +6,7 @@ local config = require("config")
 local update = require("update")
 local net = require("net")
 local clock = require("clock")
+local picker = require("picker")
 
 config.define()
 
@@ -29,24 +30,27 @@ end
 
 -- first start
 
-local function askCode(roles)
+local function clear()
   term.setBackgroundColour(colours.black)
   term.setTextColour(colours.white)
   term.clear()
   term.setCursorPos(1, 1)
-  print("WAISTE setup")
-  print("")
+end
+
+local function askCode(roles)
   local codes = {}
   for c in pairs(roles) do codes[#codes + 1] = c end
   table.sort(codes)
-  for _, c in ipairs(codes) do print(("%s  %s"):format(c, roles[c].title)) end
-  print("")
-  while true do
-    write("code: ")
-    local answer = (read() or ""):upper():gsub("%s", "")
-    if roles[answer] then return answer end
-    printError("unknown code")
-  end
+  local items = {}
+  for _, c in ipairs(codes) do items[#items + 1] = { label = c, detail = roles[c].title, value = c } end
+  local code = picker.choose({
+    title = "WAISTE setup",
+    subtitle = "what should this computer run?",
+    items = items,
+    hint = "click, or type the code and press enter",
+  })
+  clear()
+  return code
 end
 
 local function askUser()

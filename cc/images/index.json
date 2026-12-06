@@ -1,0 +1,23 @@
+[
+ {
+  "name": "cpg-logo",
+  "file": "cpg-logo.wimg",
+  "width": 328,
+  "height": 123,
+  "hash": "02fc6933-40594"
+ },
+ {
+  "name": "proton-logo",
+  "file": "proton-logo.wimg",
+  "width": 328,
+  "height": 123,
+  "hash": "60aa2550-40594"
+ },
+ {
+  "name": "waiste-logo",
+  "file": "waiste-logo.wimg",
+  "width": 328,
+  "height": 123,
+  "hash": "4091df60-40594"
+ }
+]
