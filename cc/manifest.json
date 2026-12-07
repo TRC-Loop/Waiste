@@ -29,7 +29,7 @@
    "title": "Worm"
   }
  },
- "commit": "8f126c2d2e2909294abf9148517550033564433f",
+ "commit": "69686986fab6d8fc742a88258f5d94079db85ea9",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -73,7 +73,7 @@
   "waiste/roles/display.lua": "7352c978-8797",
   "waiste/roles/dns.lua": "22597fb6-8008",
   "waiste/roles/image.lua": "1cc79c77-10214",
-  "waiste/roles/noise.lua": "0ab133dd-3819",
+  "waiste/roles/noise.lua": "5756172d-5486",
   "waiste/roles/pocket.lua": "67a7477e-31642",
   "waiste/roles/router.lua": "4f9c8d37-25772",
   "waiste/roles/siren.lua": "0d29c444-3206",
@@ -225,5 +225,5 @@
    "title": "Wireless router"
   }
  },
- "version": "49650783"
+ "version": "233c34b6"
 }
