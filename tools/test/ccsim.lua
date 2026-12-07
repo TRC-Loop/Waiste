@@ -421,7 +421,12 @@ function __fake_fullres_screen(name, opts)
     function s.setGraphicsMode(on) s.graphics = on end
     function s.isGraphicsMode() return s.graphics end
   end
-  peripheral.attach(name, "fullres_screen", s)
+  peripheral.attach(name, opts.kind or "fullres_screen", s)
+end
+
+function __fake_led_panel(name, opts)
+  opts.kind = "led_panel"
+  __fake_fullres_screen(name, opts)
 end
 
 function __fake_crypto(name, opts)

@@ -29,7 +29,6 @@
    "title": "Worm"
   }
  },
- "commit": "6e1b54a5380a8e6c72ce723b72a792d711304323",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -53,7 +52,7 @@
   "waiste/boot.lua": "7fe69b5e-11157",
   "waiste/lib/browser.lua": "5155a15b-7932",
   "waiste/lib/clock.lua": "15d6ad67-800",
-  "waiste/lib/config.lua": "02e44e75-5618",
+  "waiste/lib/config.lua": "2eab881c-6105",
   "waiste/lib/hash.lua": "07414614-416",
   "waiste/lib/infra.lua": "1cfbde7e-3657",
   "waiste/lib/monitor.lua": "28f2d772-5296",
@@ -73,6 +72,7 @@
   "waiste/roles/display.lua": "7352c978-8797",
   "waiste/roles/dns.lua": "22597fb6-8008",
   "waiste/roles/image.lua": "1cc79c77-10214",
+  "waiste/roles/noise.lua": "0ab133dd-3819",
   "waiste/roles/pocket.lua": "67a7477e-31642",
   "waiste/roles/router.lua": "4f9c8d37-25772",
   "waiste/roles/siren.lua": "0d29c444-3206",
@@ -156,6 +156,12 @@
    "name": "picture",
    "title": "Picture frame"
   },
+  "NOISE": {
+   "main": "waiste/roles/noise.lua",
+   "name": "noise",
+   "quiet": true,
+   "title": "Noise on LED panels"
+  },
   "POCKT": {
    "files": [
     "waiste/lib/page.lua",
@@ -218,5 +224,5 @@
    "title": "Wireless router"
   }
  },
- "version": "2f768eb0"
+ "version": "49650783"
 }

@@ -27,6 +27,7 @@ After the reboot it asks for the code. The DB app codes also ask for your name, 
 | `DNSRV` | DNS server: domains are added on its screen, anyone can look them up | computer + wired modem (central base) |
 | `WEBSV` | web server: pages from `/www`, `.lua` pages run on the server (like PHP) | computer + wired modem (in a base) |
 | `POCKT` | pocket OS: welcome wizard, app grid, browser, chat, app store, PIN lock | advanced pocket computer + ender modem (or wireless) |
+| `NOISE` | random noise on LED panels / full-res screens: colour, grey or black+white, keys change it live | computer + CC: Infrastructure LED panels or full-res screens |
 | `SIREN` | air raid siren | computer + speaker |
 | `BEEPS` | beep on start and on redstone pulses | computer + speaker |
 

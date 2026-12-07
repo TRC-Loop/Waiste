@@ -147,6 +147,12 @@
       ],
       "interactive": true,
       "wizard": true
+    },
+    "NOISE": {
+      "name": "noise",
+      "title": "Noise on LED panels",
+      "main": "waiste/roles/noise.lua",
+      "quiet": true
     }
   },
   "apps": {

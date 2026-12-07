@@ -1418,3 +1418,25 @@ def test_status_lights_and_chunk_loader(world):
     # TRMNL-style detail: the status packet says what the server has
     run_client(world, board, 'rednet.open("top")\nlocal _, p = rednet.receive("waiste_status", 30)\nwhile p.id ~= 1 do _, p = rednet.receive("waiste_status", 30) end\nprint("hw " .. tostring(p.hardware))\n')
     assert "hw chunks loaded" in board.logs, board.logs[-3:]
+
+
+def test_noise_on_led_panels(world):
+    comp = world.computer(40)
+    comp.attach("led_panel_0", "led_panel", {"w": 32, "h": 24})
+    comp.attach("fullres_screen_0", "fullres_screen", {"w": 128, "h": 96})
+    (comp.root / ".settings").write_text('{["waiste.noise.mode"]="bw",["waiste.noise.pixel"]=4,}')
+    install(world, comp, "NOISE")
+    world.run(3)
+    panel, screen = comp.peripheral("led_panel_0"), comp.peripheral("fullres_screen_0")
+    assert panel.blits > 5 and screen.blits > 5, (panel.blits, screen.blits)
+    values = set(screen.px.values())
+    assert values <= {0, 0xFFFFFF} and len(values) == 2, values      # black and white only
+    # 4x4 blocks: each block is one colour
+    for bx in range(0, 128, 4):
+        block = {screen.getPixel(bx + dx + 1, dy + 1) for dx in range(4) for dy in range(4)}
+        assert len(block) == 1, block
+    comp.type("c")                                                    # switch to colour live
+    world.run(2)
+    assert len(set(screen.px.values())) > 50
+    assert "mode colour" in comp.screen() and "2 screens" in comp.screen(), comp.screen()
+    assert not any(line.startswith("ERROR") for line in comp.logs), comp.logs
