@@ -2,10 +2,38 @@
  "apps": {
   "calc": {
    "colour": "orange",
-   "detail": "calculator",
+   "detail": "scientific, history, crafting math",
    "icon": "+-=",
    "main": "apps/calc.lua",
    "title": "Calc"
+  },
+  "convert": {
+   "colour": "pink",
+   "detail": "stacks, shulkers, nether, time",
+   "icon": "<->",
+   "main": "apps/convert.lua",
+   "title": "Convert"
+  },
+  "drop": {
+   "colour": "purple",
+   "detail": "stack falling pieces, clear rows",
+   "icon": ":::",
+   "main": "apps/drop.lua",
+   "title": "Drop"
+  },
+  "merge": {
+   "colour": "yellow",
+   "detail": "slide and merge number tiles",
+   "icon": "2+2",
+   "main": "apps/merge.lua",
+   "title": "Merge"
+  },
+  "mines": {
+   "colour": "red",
+   "detail": "clear the field, flag the mines",
+   "icon": "[*]",
+   "main": "apps/mines.lua",
+   "title": "Mines"
   },
   "notes": {
    "colour": "yellow",
@@ -14,12 +42,33 @@
    "main": "apps/notes.lua",
    "title": "Notes"
   },
+  "paddle": {
+   "colour": "lightBlue",
+   "detail": "keep the ball in play",
+   "icon": "|o|",
+   "main": "apps/paddle.lua",
+   "title": "Paddle"
+  },
+  "paint": {
+   "colour": "magenta",
+   "detail": "draw, save, make a wallpaper",
+   "icon": "~*~",
+   "main": "apps/paint.lua",
+   "title": "Paint"
+  },
   "timer": {
    "colour": "cyan",
    "detail": "stopwatch and countdown",
    "icon": "(:)",
    "main": "apps/timer.lua",
    "title": "Timer"
+  },
+  "todo": {
+   "colour": "green",
+   "detail": "lists you can tick off",
+   "icon": "[v]",
+   "main": "apps/todo.lua",
+   "title": "Todo"
   },
   "worm": {
    "colour": "green",
@@ -29,7 +78,7 @@
    "title": "Worm"
   }
  },
- "commit": "aeccf99d0df05022d283026698671bac16b9aaad",
+ "commit": "4c6423b2e5b7b77aeca66b51eb4f5e9a2ba367ac",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -44,28 +93,51 @@
   "waiste/lib/infra.lua"
  ],
  "files": {
-  "apps/calc.lua": "4a9436cd-3810",
-  "apps/notes.lua": "2ac86cb7-1681",
-  "apps/timer.lua": "61bd13dc-3327",
-  "apps/worm.lua": "5b69fd17-3381",
+  "apps/calc.lua": "5d76c21d-13022",
+  "apps/convert.lua": "10188223-7940",
+  "apps/drop.lua": "68620323-13492",
+  "apps/merge.lua": "12d695a3-11586",
+  "apps/mines.lua": "2b7b0c58-12773",
+  "apps/notes.lua": "0ac61eff-7563",
+  "apps/paddle.lua": "2991aae9-9243",
+  "apps/paint.lua": "0d2fbf10-10812",
+  "apps/timer.lua": "2bf46e9d-4621",
+  "apps/todo.lua": "49c93dd3-7841",
+  "apps/worm.lua": "13652ef9-8329",
   "startup.lua": "0613b8d6-360",
   "waiste/bin/waiste.lua": "2b9592b2-3859",
   "waiste/boot.lua": "7fe69b5e-11157",
-  "waiste/lib/browser.lua": "5155a15b-7932",
+  "waiste/lib/appkit.lua": "31b9a118-5552",
+  "waiste/lib/browser.lua": "28e95cb3-6644",
   "waiste/lib/clock.lua": "15d6ad67-800",
-  "waiste/lib/config.lua": "2eab881c-6105",
+  "waiste/lib/config.lua": "72afe6e0-6383",
+  "waiste/lib/domain.lua": "4c1d30d2-2299",
   "waiste/lib/hash.lua": "07414614-416",
   "waiste/lib/infra.lua": "1cfbde7e-3657",
   "waiste/lib/monitor.lua": "28f2d772-5296",
-  "waiste/lib/net.lua": "37165d4c-2965",
+  "waiste/lib/net.lua": "6669a6c3-3063",
   "waiste/lib/page.lua": "26fbe788-7800",
   "waiste/lib/picker.lua": "6d48b596-7277",
   "waiste/lib/pixel.lua": "61c84cb1-5932",
+  "waiste/lib/pui.lua": "145811b1-33543",
   "waiste/lib/rpc.lua": "19a6148e-3645",
   "waiste/lib/ui.lua": "4b8bcd80-12679",
   "waiste/lib/update.lua": "2a70c3b3-7175",
   "waiste/lib/waistedb.lua": "4c3ccb56-7041",
   "waiste/lib/wimg.lua": "732a8686-2990",
+  "waiste/pocket/calendar.lua": "50b781b4-7941",
+  "waiste/pocket/centres.lua": "26f6fbcb-3824",
+  "waiste/pocket/chat.lua": "777d390c-12100",
+  "waiste/pocket/contacts.lua": "71ca1535-4472",
+  "waiste/pocket/files.lua": "7f79e8a6-7165",
+  "waiste/pocket/lock.lua": "798b43f8-2807",
+  "waiste/pocket/mail.lua": "01a06ec7-10218",
+  "waiste/pocket/maps.lua": "7dcfb383-6816",
+  "waiste/pocket/photos.lua": "3cf91933-2783",
+  "waiste/pocket/settings.lua": "23ddd5d6-8021",
+  "waiste/pocket/setup.lua": "48677f1a-10455",
+  "waiste/pocket/store.lua": "3ccdb744-3817",
+  "waiste/pocket/sys.lua": "0dfe6fff-9261",
   "waiste/roles/beep.lua": "05ce9a01-1904",
   "waiste/roles/dbapp.lua": "191df88a-18116",
   "waiste/roles/dbserver.lua": "39178ebd-21345",
@@ -73,9 +145,10 @@
   "waiste/roles/display.lua": "7352c978-8797",
   "waiste/roles/dns.lua": "22597fb6-8008",
   "waiste/roles/image.lua": "1cc79c77-10214",
+  "waiste/roles/mails.lua": "6c3474d1-6810",
   "waiste/roles/noise.lua": "5756172d-5486",
-  "waiste/roles/pocket.lua": "67a7477e-31642",
-  "waiste/roles/router.lua": "4f9c8d37-25772",
+  "waiste/roles/pocket.lua": "63993d3d-16484",
+  "waiste/roles/router.lua": "38859c66-25984",
   "waiste/roles/siren.lua": "0d29c444-3206",
   "waiste/roles/status.lua": "65989aeb-21835",
   "waiste/roles/trmnl.lua": "0848fe67-13453",
@@ -157,6 +230,12 @@
    "name": "picture",
    "title": "Picture frame"
   },
+  "MAILS": {
+   "main": "waiste/roles/mails.lua",
+   "name": "mail",
+   "quiet": true,
+   "title": "Mail server"
+  },
   "NOISE": {
    "main": "waiste/roles/noise.lua",
    "name": "noise",
@@ -167,7 +246,27 @@
    "files": [
     "waiste/lib/page.lua",
     "waiste/lib/browser.lua",
-    "waiste/lib/wimg.lua"
+    "waiste/lib/wimg.lua",
+    "waiste/lib/domain.lua",
+    "waiste/lib/pui.lua",
+    "waiste/lib/appkit.lua",
+    "waiste/lib/ui.lua",
+    "waiste/lib/waistedb.lua",
+    "waiste/roles/trmnl.lua",
+    "waiste/roles/dbapp.lua",
+    "waiste/pocket/calendar.lua",
+    "waiste/pocket/centres.lua",
+    "waiste/pocket/chat.lua",
+    "waiste/pocket/contacts.lua",
+    "waiste/pocket/files.lua",
+    "waiste/pocket/lock.lua",
+    "waiste/pocket/mail.lua",
+    "waiste/pocket/maps.lua",
+    "waiste/pocket/photos.lua",
+    "waiste/pocket/settings.lua",
+    "waiste/pocket/setup.lua",
+    "waiste/pocket/store.lua",
+    "waiste/pocket/sys.lua"
    ],
    "interactive": true,
    "main": "waiste/roles/pocket.lua",
@@ -202,7 +301,8 @@
     "waiste/lib/page.lua",
     "waiste/lib/ui.lua",
     "waiste/lib/waistedb.lua",
-    "waiste/roles/dbapp.lua"
+    "waiste/roles/dbapp.lua",
+    "waiste/lib/domain.lua"
    ],
    "interactive": true,
    "main": "waiste/roles/trmnl.lua",
@@ -225,5 +325,5 @@
    "title": "Wireless router"
   }
  },
- "version": "233c34b6"
+ "version": "17ade0cd"
 }
