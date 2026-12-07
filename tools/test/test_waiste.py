@@ -1435,8 +1435,11 @@ def test_noise_on_led_panels(world):
     for bx in range(0, 128, 4):
         block = {screen.getPixel(bx + dx + 1, dy + 1) for dx in range(4) for dy in range(4)}
         assert len(block) == 1, block
-    comp.type("c")                                                    # switch to colour live
+    comp.click(9, 5)                                                  # the Colour button
     world.run(2)
     assert len(set(screen.px.values())) > 50
     assert "mode colour" in comp.screen() and "2 screens" in comp.screen(), comp.screen()
+    comp.click(8, 9)                                                  # pixel size - : 4 -> 2
+    world.run(1)
+    assert "size 2" in comp.screen(), comp.screen()
     assert not any(line.startswith("ERROR") for line in comp.logs), comp.logs
