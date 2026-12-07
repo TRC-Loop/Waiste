@@ -9,7 +9,8 @@
     "waiste/lib/clock.lua",
     "waiste/lib/update.lua",
     "waiste/lib/picker.lua",
-    "waiste/lib/rpc.lua"
+    "waiste/lib/rpc.lua",
+    "waiste/lib/infra.lua"
   ],
   "roles": {
     "DBSRV": {
@@ -78,7 +79,8 @@
       "main": "waiste/roles/image.lua",
       "files": [
         "waiste/lib/pixel.lua",
-        "waiste/lib/monitor.lua"
+        "waiste/lib/monitor.lua",
+        "waiste/lib/wimg.lua"
       ],
       "monitor": "waiste.image.monitor"
     },
@@ -140,7 +142,8 @@
       "main": "waiste/roles/pocket.lua",
       "files": [
         "waiste/lib/page.lua",
-        "waiste/lib/browser.lua"
+        "waiste/lib/browser.lua",
+        "waiste/lib/wimg.lua"
       ],
       "interactive": true,
       "wizard": true

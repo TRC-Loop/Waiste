@@ -29,7 +29,6 @@
    "title": "Worm"
   }
  },
- "commit": "bfcc89a01680ce466e0711f5a4260d8afb6bb343",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -40,7 +39,8 @@
   "waiste/lib/clock.lua",
   "waiste/lib/update.lua",
   "waiste/lib/picker.lua",
-  "waiste/lib/rpc.lua"
+  "waiste/lib/rpc.lua",
+  "waiste/lib/infra.lua"
  ],
  "files": {
   "apps/calc.lua": "4a9436cd-3810",
@@ -49,12 +49,13 @@
   "apps/worm.lua": "5b69fd17-3381",
   "startup.lua": "0613b8d6-360",
   "waiste/bin/waiste.lua": "2b9592b2-3859",
-  "waiste/boot.lua": "00f65d28-10165",
+  "waiste/boot.lua": "7fe69b5e-11157",
   "waiste/lib/browser.lua": "5155a15b-7932",
   "waiste/lib/clock.lua": "15d6ad67-800",
-  "waiste/lib/config.lua": "51dbee66-5308",
+  "waiste/lib/config.lua": "02e44e75-5618",
   "waiste/lib/hash.lua": "07414614-416",
-  "waiste/lib/monitor.lua": "4eb08bb7-4078",
+  "waiste/lib/infra.lua": "1cfbde7e-3657",
+  "waiste/lib/monitor.lua": "28f2d772-5296",
   "waiste/lib/net.lua": "37165d4c-2965",
   "waiste/lib/page.lua": "26fbe788-7800",
   "waiste/lib/picker.lua": "6d48b596-7277",
@@ -63,18 +64,19 @@
   "waiste/lib/ui.lua": "4b8bcd80-12679",
   "waiste/lib/update.lua": "2a70c3b3-7175",
   "waiste/lib/waistedb.lua": "4c3ccb56-7041",
-  "waiste/roles/beep.lua": "5c9758d7-1690",
+  "waiste/lib/wimg.lua": "732a8686-2990",
+  "waiste/roles/beep.lua": "05ce9a01-1904",
   "waiste/roles/dbapp.lua": "191df88a-18116",
   "waiste/roles/dbserver.lua": "39178ebd-21345",
   "waiste/roles/dhcp.lua": "4c8809e6-8824",
-  "waiste/roles/display.lua": "3ebe5d89-7695",
+  "waiste/roles/display.lua": "7352c978-8797",
   "waiste/roles/dns.lua": "22597fb6-8008",
-  "waiste/roles/image.lua": "2dc4097f-11280",
-  "waiste/roles/pocket.lua": "3a8754df-25364",
-  "waiste/roles/router.lua": "62087fda-25438",
-  "waiste/roles/siren.lua": "1c66ab0a-3106",
-  "waiste/roles/status.lua": "76ba6622-20158",
-  "waiste/roles/trmnl.lua": "5f23af12-13393",
+  "waiste/roles/image.lua": "1cc79c77-10214",
+  "waiste/roles/pocket.lua": "67a7477e-31642",
+  "waiste/roles/router.lua": "4f9c8d37-25772",
+  "waiste/roles/siren.lua": "0d29c444-3206",
+  "waiste/roles/status.lua": "65989aeb-21835",
+  "waiste/roles/trmnl.lua": "0848fe67-13453",
   "waiste/roles/websv.lua": "0c70419b-6319",
   "waiste/roles/wless.lua": "68217c4d-4527"
  },
@@ -145,7 +147,8 @@
   "IMAGE": {
    "files": [
     "waiste/lib/pixel.lua",
-    "waiste/lib/monitor.lua"
+    "waiste/lib/monitor.lua",
+    "waiste/lib/wimg.lua"
    ],
    "main": "waiste/roles/image.lua",
    "monitor": "waiste.image.monitor",
@@ -155,7 +158,8 @@
   "POCKT": {
    "files": [
     "waiste/lib/page.lua",
-    "waiste/lib/browser.lua"
+    "waiste/lib/browser.lua",
+    "waiste/lib/wimg.lua"
    ],
    "interactive": true,
    "main": "waiste/roles/pocket.lua",
@@ -213,5 +217,5 @@
    "title": "Wireless router"
   }
  },
- "version": "277c3e30"
+ "version": "2f768eb0"
 }

@@ -642,4 +642,12 @@ add("info", ("router up: internet on %s, LAN on %s"):format(wanName, table.conca
 add("info", "open to the internet: " .. openText())
 summary()
 draw()
-parallel.waitForAny(events, resolver, baseLoop, relayLoop)
+-- CC: Infrastructure fibre servers on the cable: log when a line between bases goes up or down
+local function fibreLoop()
+  while true do
+    local _, name, port, up = os.pullEvent("fibre_link")
+    add(up and "info" or "error", ("fibre %s %s %s"):format(tostring(name), tostring(port), up and "up" or "DOWN"))
+  end
+end
+
+parallel.waitForAny(events, resolver, baseLoop, relayLoop, fibreLoop)

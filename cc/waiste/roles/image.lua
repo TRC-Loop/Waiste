@@ -1,5 +1,6 @@
 -- picture frame: shows a picture from the repo's images/ folder on a monitor
--- the computer's own screen lists the pictures, click one to show it
+-- the computer's own screen lists the pictures, click one to show it.
+-- on a CC: Infrastructure full-res screen or LED panel it shows the picture in true colour
 local config = require("config")
 local hash = require("hash")
 local picker = require("picker")
@@ -9,7 +10,7 @@ local update = require("update")
 local REFRESH = 300   -- seconds between checks for a changed picture
 local YIELD_ROWS = 20
 
-local monitor, monitorName = require("monitor").get("waiste.image.monitor", "the picture frame")
+local monitor, monitorName, monitorKind = require("monitor").get("waiste.image.monitor", "the picture frame", { fullres = true })
 if waiste then waiste.info.monitor = monitorName end
 
 -- pictures
@@ -38,38 +39,9 @@ local function loadPicture(entry)
   return body
 end
 
--- WIMG 2: run length encoded rows, letters g..v are palette indexes 0..15 (see tools/images.py)
-local LETTERS = "ghijklmnopqrstuv"
+local wimg = require("wimg")
+local parse = wimg.parse
 local HEX = "0123456789abcdef"
-local LETTER_HEX = {}
-for i = 1, 16 do LETTER_HEX[LETTERS:sub(i, i)] = HEX:sub(i, i) end
-
-local function decodeRow(line)
-  local parts = {}
-  for letter, count in line:gmatch("([g-v])(%d*)") do
-    parts[#parts + 1] = LETTER_HEX[letter]:rep(tonumber(count) or 1)
-  end
-  return table.concat(parts)
-end
-
-local function parse(text)
-  local lines = {}
-  for line in text:gmatch("[^\n]+") do lines[#lines + 1] = line end
-  if lines[1] ~= "WIMG 2" then return nil, "not a picture file (or an old one, update waiste)" end
-  local w, h = (lines[2] or ""):match("^(%d+) (%d+)$")
-  w, h = tonumber(w), tonumber(h)
-  local palette = {}
-  for hex in (lines[3] or ""):gmatch("%x%x%x%x%x%x") do palette[#palette + 1] = tonumber(hex, 16) end
-  local exact, bg = (lines[4] or ""):match("^([01]) (%x)$")
-  if not w or #palette ~= 16 or not exact or #lines < h + 4 then return nil, "picture file is broken" end
-  local rows = {}
-  for y = 1, h do
-    rows[y] = decodeRow(lines[y + 4])
-    if #rows[y] ~= w then return nil, "picture file is broken (row " .. y .. ")" end
-    if y % 50 == 0 then sleep(0) end
-  end
-  return { w = w, h = h, palette = palette, rows = rows, exact = exact == "1", background = bg }
-end
 
 -- drawing
 
@@ -186,8 +158,12 @@ local function draw(target, pic)
 end
 
 local function showOnMonitor(entry, pic)
-  monitor.setTextScale(config.get("waiste.image.scale"))
-  draw(monitor, pic)
+  if monitorKind == "fullres" then
+    wimg.drawRGB(monitor, pic)
+  else
+    monitor.setTextScale(config.get("waiste.image.scale"))
+    draw(monitor, pic)
+  end
   config.set("waiste.image.name", entry.name)
   if waiste then waiste.info.summary = "showing " .. entry.name end
 end

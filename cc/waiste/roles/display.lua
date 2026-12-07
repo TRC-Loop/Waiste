@@ -1,5 +1,6 @@
 -- slideshow on an advanced monitor (any size, looks best from about 4x3): brand, big clock,
--- footer with time and date. every size is worked out from the monitor it runs on
+-- footer with time and date. every size is worked out from the monitor it runs on.
+-- also runs on a CC: Infrastructure full-res screen or LED panel: same slides, true colours
 local config = require("config")
 local clock = require("clock")
 local pixel = require("pixel")
@@ -34,7 +35,10 @@ local STYLE = {
 local LINE_BOTTOM = "\143"
 local H = pixel.FONT_HEIGHT
 
-local monitor, monitorName = require("monitor").get("waiste.display.monitor", "the slideshow")
+local infra = require("infra")
+local monitor, monitorName, monitorKind = require("monitor").get("waiste.display.monitor", "the slideshow", { fullres = true })
+local fullres = monitorKind == "fullres"
+local palette = {}   -- blit character -> 0xRRGGBB, for full-res screens
 if waiste then waiste.info.monitor = monitorName end
 local width, height, contentRows, footerRows
 local ink = {}
@@ -127,6 +131,10 @@ local SLIDES = {
 
 local function drawFooterLine()
   local line = string.rep(LINE_BOTTOM, width)
+  if fullres then
+    -- same as the teletext line: the bottom third of the character row
+    return monitor.fillRect(1, contentRows * 3 + 3, width * 2, 1, THEME.accent.hex)
+  end
   monitor.setCursorPos(1, contentRows + 1)
   monitor.blit(line, string.rep(ink.bg, width), string.rep(ink.accent, width))
 end
@@ -157,6 +165,15 @@ local function drawFooter(c)
   end
 end
 
+-- canvas to the monitor (teletext characters) or to a full-res screen (true colour pixels)
+local function present(c, firstRow, cache, onRow)
+  if fullres then
+    infra.blitCanvas(monitor, c, palette, 1, (firstRow - 1) * 3 + 1, 1, cache)
+    return
+  end
+  pixel.present(monitor, c, firstRow, cache, onRow)
+end
+
 -- loops
 
 local function wipe(cy)
@@ -169,7 +186,7 @@ local function showSlide(c, slide)
   while true do
     pixel.clear(c, ink.bg)
     slide.draw(c)
-    pixel.present(monitor, c, 1, lastRows, first and wipe or nil)
+    present(c, 1, lastRows, first and wipe or nil)
     first = false
     local left = (deadline - clock.nowMs()) / 1000
     if left <= 0 then return end
@@ -194,23 +211,34 @@ local function footerLoop()
   local cache = {}
   while true do
     drawFooter(c)
-    pixel.present(monitor, c, contentRows + 2, cache)
+    present(c, contentRows + 2, cache)
     sleep(CONFIG.footerRefresh)
   end
 end
 
 local function setup()
-  monitor.setTextScale(config.get("waiste.display.scale"))
-  width, height = monitor.getSize()
+  if fullres then
+    -- one canvas pixel per screen pixel, in "character rows" of 2x3 pixels like a monitor
+    local sw, sh = monitor.getSize()
+    width, height = math.floor(sw / 2), math.floor(sh / 3)
+  else
+    monitor.setTextScale(config.get("waiste.display.scale"))
+    width, height = monitor.getSize()
+  end
   -- small monitors (or a big text scale) get no footer, so the slides keep enough room
   footerRows = height >= 14 and STYLE.footerRows or 0
   contentRows = footerRows > 0 and height - footerRows - 1 or height
   for name, entry in pairs(THEME) do
-    monitor.setPaletteColour(entry.colour, entry.hex)
+    if not fullres then monitor.setPaletteColour(entry.colour, entry.hex) end
+    palette[colours.toBlit(entry.colour)] = entry.hex
     ink[name] = colours.toBlit(entry.colour)
   end
-  monitor.setBackgroundColour(THEME.bg.colour)
-  monitor.clear()
+  if fullres then
+    monitor.clear(THEME.bg.hex)
+  else
+    monitor.setBackgroundColour(THEME.bg.colour)
+    monitor.clear()
+  end
   if footerRows > 0 then drawFooterLine() end
 end
 

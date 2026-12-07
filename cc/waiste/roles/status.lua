@@ -2,7 +2,10 @@
 -- listens to the status broadcasts the waiste runtime sends from every computer with a modem.
 -- with a router on the cable it also shows the network: bases, router traffic, dropped packets
 -- and whether DHCP and DNS answer. routers never pass status broadcasts on, so a board only sees
--- the router of its own base; bases and DHCP/DNS are asked over the internet
+-- the router of its own base; bases and DHCP/DNS are asked over the internet.
+-- CC: Infrastructure smart lights and LED strips on its cable show the state: green all fine,
+-- orange a warning (offline, update failed, DHCP/DNS down), red a crash. waiste.status.lights
+-- = all (default), a light group name (only that group) or off
 local config = require("config")
 local rpc = require("rpc")
 local clock = require("clock")
@@ -229,6 +232,7 @@ local function stateOf(s)
   local p = s.packet
   if s.offline then return ink.dim, "offline for " .. clock.duration((clock.nowMs() - s.seen) / 1000) end
   if p.state == "error" then return ink.danger, "error: " .. tostring(p.error) end
+  if type(p.hardware) == "string" and p.hardware:find("NO POWER", 1, true) then return ink.danger, "no power (CC: Infrastructure PoE)" end
   if p.updateError then return ink.warn, "update failed: " .. tostring(p.updateError) end
   if p.updateReady then return ink.warn, "update ready, restart to install" end
   if latest and p.version and p.version ~= latest then return ink.warn, (p.summary or p.state or "") .. " (outdated)" end
@@ -551,4 +555,43 @@ monitor.setBackgroundColour(THEME.bg.colour)
 monitor.clear()
 addEvent("status board started", "ok")
 if waiste then waiste.log(("status board on a %dx%d monitor"):format(W, H)) end
-parallel.waitForAny(listen, sampler, manifestLoop, networkLoop, drawLoop, resizeLoop)
+-- status lights
+local LIGHT = { ok = 0x22CC44, warn = 0xFF9900, err = 0xFF2222 }
+
+local function overallState()
+  local state = "ok"
+  for _, s in pairs(services) do
+    if not s.offline and s.packet.state == "error" then return "err" end
+    if s.offline or s.packet.updateError then state = "warn" end
+    if type(s.packet.hardware) == "string" and s.packet.hardware:find("NO POWER", 1, true) then state = "warn" end
+  end
+  if network.dhcp == false or network.dns == false then state = "warn" end
+  return state
+end
+
+local function lightsLoop()
+  local shown = {}
+  while true do
+    local mode = config.get("waiste.status.lights") or "all"
+    if mode ~= "off" then
+      local state = overallState()
+      for _, kind in ipairs({ "smart_light", "led_strip" }) do
+        for _, name in ipairs(require("infra").names(kind)) do
+          local light = peripheral.wrap(name)
+          local ok, group = pcall(light.getGroup)
+          if mode == "all" or (ok and group == mode) then
+            if shown[name] ~= state then
+              if pcall(light.setColour, LIGHT[state]) then
+                pcall(light.setBrightness, 15)
+                shown[name] = state
+              end
+            end
+          end
+        end
+      end
+    end
+    sleep(5)
+  end
+end
+
+parallel.waitForAny(listen, sampler, manifestLoop, networkLoop, drawLoop, resizeLoop, lightsLoop)

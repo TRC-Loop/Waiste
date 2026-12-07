@@ -5,6 +5,7 @@ package.path = "/waiste/lib/?.lua;" .. package.path
 local config = require("config")
 local update = require("update")
 local net = require("net")
+local infra = require("infra")
 local clock = require("clock")
 local picker = require("picker")
 
@@ -194,6 +195,7 @@ local function statusPacket()
     boot = bootToken,
     duplicate = api.duplicate,
     address = api.info.address,
+    hardware = infra.hardware(),   -- CC: Infrastructure devices, nil without the mod
   }
 end
 
@@ -221,6 +223,26 @@ local function addressLoop()
 end
 
 local DUPLICATE = "another computer has the same id #%d (copied with ctrl + pick block?). they share one disk and rednet mixes them up. replace one with a new computer"
+
+-- CC: Infrastructure chunk loader on the cable: server programs keep their chunks loaded, so
+-- DHCP, DNS and DB servers keep running with nobody around. interactive programs never touch it.
+-- waiste.chunkLoader = false turns this off for one computer
+local function chunkLoop()
+  if role.interactive or config.get("waiste.chunkLoader") == false then os.pullEvent("waiste_never") end
+  local said
+  while true do
+    local loader = peripheral.find("chunk_loader")
+    if loader then
+      local okActive, active = pcall(loader.isActive)
+      if okActive and not active then
+        local ok, done, reason = pcall(loader.setActive, true)
+        local text = (ok and done) and "chunk loader on" or ("chunk loader refused: " .. tostring(ok and reason or done))
+        if text ~= said then api.log(text) said = text end
+      end
+    end
+    sleep(60)
+  end
+end
 
 local function statusLoop()
   if not rednet.isOpen() then os.pullEvent("waiste_never") end
@@ -308,7 +330,7 @@ local function main()
   if not role or not fs.exists("/" .. role.main) then
     error(("program for %s is not installed, check http and reboot"):format(code), 0)
   end
-  parallel.waitForAny(supervisor, updateLoop, controlLoop, statusLoop, addressLoop)
+  parallel.waitForAny(supervisor, updateLoop, controlLoop, statusLoop, addressLoop, chunkLoop)
 end
 
 main()

@@ -52,6 +52,8 @@ class Computer:
             else:
                 if kind == "modem":
                     g["__attachModem"](name, "net" not in (extra or {}))
+                elif g["__fake_" + kind] is not None:
+                    g["__fake_" + kind](name, self.lua.table_from(extra or {}))
                 else:
                     g.peripheral.attach(name, kind, self.lua.table_from(extra or {}))
         self.native = g["__native"]
@@ -218,6 +220,9 @@ class Computer:
 
     def screen(self):
         return self.lua.globals()["__screenText"](self.native)
+
+    def peripheral(self, name):
+        return self.lua.globals().peripheral.wrap(name)
 
     def monitor_cells(self, name="monitor_0"):
         rows, palette = self.lua.globals()["__screenCells"](self.monitors[name])

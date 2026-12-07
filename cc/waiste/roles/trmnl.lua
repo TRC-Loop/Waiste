@@ -109,6 +109,7 @@ function screens.computer(id)
       { text = ("%s  %s"):format(p.code or "?", p.title or ""), fg = C.dim },
       { text = ("#%d  up %s"):format(p.id, clock.duration(p.uptime or 0)) },
       { text = "address " .. (p.address or (p.info and p.info.address) or "none yet") .. (p.info and p.info.public and ("  internet " .. p.info.public) or "") },
+      { text = "hardware " .. (p.hardware or "plain CC") },
       { text = ("version %s%s"):format(p.version or "?", latest and p.version ~= latest and " (old)" or ""), fg = latest and p.version ~= latest and C.warn or nil },
       { text = ("disk %dkB free"):format(math.floor((p.free or 0) / 1024)) },
     }

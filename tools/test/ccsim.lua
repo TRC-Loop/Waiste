@@ -385,6 +385,79 @@ function peripheral.getNames()
   for name in pairs(attached) do names[#names + 1] = name end
   return names
 end
+-- fake CC: Infrastructure peripherals (only what waiste uses)
+local function rgbAt(data, i)
+  local r, g, b = data:byte(i * 3 + 1, i * 3 + 3)
+  return r * 65536 + g * 256 + b
+end
+
+function __fake_fullres_screen(name, opts)
+  local w, h = opts.w or 256, opts.h or 192
+  local s = { px = {}, blits = 0, graphics = false }
+  function s.getSize() return w, h end
+  function s.clear(c) s.px = {} s.bg = c or 0 end
+  function s.setPixel(x, y, c) s.px[(y - 1) * w + x] = c end
+  function s.getPixel(x, y) return s.px[(y - 1) * w + x] or s.bg or 0 end
+  function s.fillRect(x, y, fw, fh, c)
+    for yy = y, y + fh - 1 do for xx = x, x + fw - 1 do
+      if xx >= 1 and xx <= w and yy >= 1 and yy <= h then s.px[(yy - 1) * w + xx] = c end
+    end end
+  end
+  function s.blit(x, y, bw, data)
+    assert(type(data) == "string" and #data % 3 == 0, "pixel string length must be a multiple of 3")
+    s.blits = s.blits + 1
+    local n = #data / 3
+    for i = 0, n - 1 do
+      local xx, yy = x + i % bw, y + math.floor(i / bw)
+      if xx >= 1 and xx <= w and yy >= 1 and yy <= h then s.px[(yy - 1) * w + xx] = rgbAt(data, i) end
+    end
+  end
+  function s.count()   -- pixels that are not black
+    local n = 0
+    for _, v in pairs(s.px) do if v ~= 0 then n = n + 1 end end
+    return n
+  end
+  if opts.handheld then
+    function s.setGraphicsMode(on) s.graphics = on end
+    function s.isGraphicsMode() return s.graphics end
+  end
+  peripheral.attach(name, "fullres_screen", s)
+end
+
+function __fake_crypto(name, opts)
+  local key
+  local c = {}
+  local function h(data)   -- stand-in for a real hash: deterministic, binary
+    local x = 0
+    for i = 1, #data do x = (x * 31 + data:byte(i)) % 2147483647 end
+    return ("H%010d"):format(x)
+  end
+  function c.hasKey() return key ~= nil end
+  function c.generateKey() key = "PUB" .. tostring(opts.seed or py.id) .. ("\0"):rep(4) return key end
+  function c.getPublicKey() return key end
+  function c.sign(data) return "SIG" .. h(key .. "|" .. data) end
+  function c.verify(pub, data, sig) return sig == "SIG" .. h(pub .. "|" .. data) end
+  function c.hash(data) return h(data) end
+  peripheral.attach(name, "crypto", c)
+end
+
+function __fake_smart_light(name, opts)
+  local l = { colour = 0, brightness = 0, group = opts.group }
+  function l.setColour(c) l.colour = c end
+  function l.getColour() return l.colour end
+  function l.setBrightness(b) l.brightness = b end
+  function l.getGroup() return l.group end
+  function l.setGroup(g) l.group = g end
+  peripheral.attach(name, "smart_light", l)
+end
+
+function __fake_chunk_loader(name, opts)
+  local c = { active = false }
+  function c.isActive() return c.active, c.active and "active" or "inactive" end
+  function c.setActive(on) c.active = on return true end
+  peripheral.attach(name, "chunk_loader", c)
+end
+
 function __attachMonitor(name, w, h)
   local m = newScreen(w, h, true)
   peripheral.attach(name, "monitor", m)

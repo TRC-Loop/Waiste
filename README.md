@@ -130,9 +130,29 @@ The first start runs a welcome wizard: your name, your colour, which modem it ha
 - **Chat:** public chat with everyone in range. It's sent over the modem, so anyone can read it.
 - **People:** which Waiste computers are in range.
 - **Store:** apps from this repo, kept up to date like everything else: Calc, Notes, Timer, Worm.
+- **Photos:** on an Infra Pocket or Infra Tablet (CC: Infrastructure), the pictures from `images/` in full colour. Tap the left/right half for the previous/next one.
 - **Lock:** with a PIN, the pocket starts locked and ctrl+t is ignored on the lock screen. It keeps friends out, not admins or someone who holds ctrl+t while it boots: CC has no real security on the computer itself.
 
 **Apps** are lua files in `/apps`. Your own go there too (`edit /apps/mine.lua`) and show up on the home screen. An app gets a global `app` with `app.bar(title)` (top bar with the x), `app.isClose(event, ...)`, `app.accent`, `app.data(file)` (a path in `/appdata`) and `app.message(title, text)`. Store apps live in `cc/apps/` and `apps` in `cc/roles.json`. Apps are code with full access to the pocket, so the store only offers apps from this repo (reviewed by pull request), never from websites.
+
+## CC: Infrastructure (optional)
+
+Everything above runs on plain CC: Tweaked. With the [CC: Infrastructure](https://github.com/PalisadeMC/ccinfra) mod installed, the programs also use its hardware when it's there:
+
+| Program | Uses |
+|---|---|
+| every computer | reports its ccinfra hardware (crypto, screens, chunk loader, power in watts) in the status broadcast; TRMNL shows it under **hardware** |
+| servers (everything not interactive) | switch on a **chunk loader** on their cable, so DHCP, DNS and DB servers keep running with nobody around. `set waiste.chunkLoader false` stops that for one computer |
+| `POCKT` | **Infra Pocket / Infra Tablet**: no modem question (ender modem built in), 5 tiles per row on the tablet, **Photos** in full colour on the pixel screen. A **crypto module** upgrade on a CC pocket computer signs chat messages (see below) |
+| `IMAGE` | **full-res screens and LED panels** next to monitors in the monitor list; pictures there are drawn in true colour |
+| `DSPLY` | full-res screens and LED panels: the same slides in the theme's real colours |
+| `STATS` | **smart lights and LED strips** on its cable show the state: green fine, orange warning, red crash. `set waiste.status.lights <group>` drives only one light group, `off` none. Computers without power (PoE) show in red |
+| `SIREN`, `BEEPS` | an **advanced speaker** if there is one (it has no note block sounds, so `BEEPS` plays its tone) |
+| `ROUTR` | logs when a **fibre** line on its cable goes up or down |
+
+**Signed chat:** with a crypto module, every chat message carries a signature. The first key seen for a name is remembered on each pocket. A later message with that name and another key shows in red with a `!`, unsigned messages in grey. This is trust on first use: whoever chats first with a name owns it on that pocket, and replays within 2 minutes aren't caught. A central certificate authority (the mod's `ccinfra.ca`) would fix both and is the next step.
+
+A full-res screen has 32 pixels per block by default (`screens.pixelsPerBlock`), so an 8x6 wall is 256x192: true colour, but fewer pixels than a CC monitor's teletext at text scale 0.5. The status board therefore stays on CC monitors. Raise `pixelsPerBlock` on the server for sharper screens.
 
 ## Websites (`WEBSV`)
 

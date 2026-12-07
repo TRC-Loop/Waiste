@@ -1073,7 +1073,7 @@ def test_slideshow_fits_any_monitor(world, size):
 
 # pocket OS
 
-def pocket_setup(world, pocket, name="Arne", pin=""):
+def pocket_setup(world, pocket, name="Arne", pin="", modem_question=True):
     """Installs POCKT and walks through the welcome wizard."""
     install(world, pocket, "POCKT")
     world.run(2)
@@ -1087,9 +1087,10 @@ def pocket_setup(world, pocket, name="Arne", pin=""):
     pocket.key("right")                              # cyan
     pocket.key("enter")
     world.run(0.5)
-    assert "Modem  4/6" in pocket.screen(), pocket.screen()
-    pocket.key("enter")                              # ender
-    world.run(0.5)
+    if modem_question:
+        assert "Modem  4/6" in pocket.screen(), pocket.screen()
+        pocket.key("enter")                          # ender
+        world.run(0.5)
     assert "lock it with a PIN" in pocket.screen(), pocket.screen()
     pocket.type(pin + "\n")
     if pin:
@@ -1294,3 +1295,126 @@ def test_status_board_shows_the_network(world):
     assert "DNS doesn't answer" in text, text
     assert "relayed" in text and " 0 relayed" not in text, text   # the board's own checks went through the router
     render_png(board, out / "status-network-dns-down.png")
+
+
+# CC: Infrastructure hardware (fake peripherals in the emulator)
+
+def test_infra_tablet_skips_modem_question_and_shows_photos(world):
+    tablet = world.computer(33, width=51, height=26)
+    tablet.attach("back", "modem")                                   # built-in ender modem
+    tablet.attach("top", "fullres_screen", {"w": 306, "h": 234, "handheld": True})
+    pocket_setup(world, tablet, modem_question=False)
+    screen = tablet.screen()
+    assert "Photos" in screen and "Infra Tablet" not in screen, screen
+    # 5 tiles in a row on a tablet: Browser Chat People Photos Calc on the first row
+    first_row = next(line for line in screen.splitlines() if "Browser" in line)
+    assert "Photos" in first_row and "Calc" in first_row, first_row
+    assert "ender" in screen                                          # status bar: built-in ender modem
+    for _ in range(3):
+        tablet.key("right")
+    tablet.key("enter")                                               # Photos
+    world.run(8)
+    shot = tablet.peripheral("top")
+    assert shot.graphics, tablet.screen()
+    assert shot.count() > 20000, shot.count()                         # a picture in true colour
+    first = shot.blits
+    tablet.key("right")                                               # next picture
+    world.run(8)
+    assert shot.blits > first and shot.graphics
+    tablet.key("tab")
+    world.run(0.5)
+    assert not shot.graphics and "computers around" in tablet.screen()
+    assert not any(line.startswith("ERROR") for line in tablet.logs), tablet.logs
+
+
+def test_signed_chat_marks_a_faked_name(world):
+    alice = world.computer(34, width=26, height=20)
+    alice.attach("back", "modem")
+    alice.attach("left", "crypto")
+    pocket_setup(world, alice, name="Arne")
+    bob = world.computer(35, width=26, height=20)
+    bob.attach("back", "modem")
+    bob.attach("left", "crypto")
+    pocket_setup(world, bob, name="Bob")
+    bob.key("right")
+    bob.key("enter")                                                  # Chat
+    world.run(0.5)
+    assert "signed" in bob.screen()
+    alice.key("right")
+    alice.key("enter")
+    world.run(0.5)
+    alice.type("hello\n")
+    world.run(1)
+    assert "Arne: hello" in bob.screen(), bob.screen()
+    # someone else with their own crypto module claims to be Arne
+    mallory = world.computer(36)
+    mallory.attach("top", "modem")
+    mallory.attach("left", "crypto", {"seed": 999})
+    shutil.copytree(world.github_root, mallory.root, dirs_exist_ok=True)
+    run_client(world, mallory,
+        'rednet.open("top")\n'
+        'local c = peripheral.wrap("left")\nc.generateKey()\n'
+        'local m = { from = "Arne", text = "send diamonds", at = os.epoch("utc") }\n'
+        'm.key = c.getPublicKey()\n'
+        'm.sig = c.sign("waiste-chat\\0" .. m.from .. "\\0" .. m.text .. "\\0" .. tostring(m.at))\n'
+        'rednet.broadcast(m, "waiste_chat")\n'
+        'rednet.broadcast({ from = "Arne", text = "unsigned one" }, "waiste_chat")\n')
+    world.run(1)
+    screen = bob.screen()
+    assert "!Arne: send diamonds" in screen, screen
+    assert "Arne: unsigned one" in screen and "!Arne: unsigned" not in screen, screen
+    lines = screen.splitlines()
+    assert any(line.lstrip().endswith("Arne: hello") or "Arne: hello" in line for line in lines)
+
+
+def test_picture_frame_and_slideshow_on_fullres_screens(world, github):
+    frame = world.computer(8, width=51, height=19)
+    frame.attach("top", "modem")
+    frame.attach("fullres_screen_0", "fullres_screen", {"w": 256, "h": 192})
+    install(world, frame, "IMAGE")
+    world.run(3)
+    assert "Pictures for fullres_screen_0" in frame.screen(), frame.screen()
+    frame.key("enter")
+    world.run(1)
+    frame.key("enter")                                                # show on the screen
+    world.run(8)
+    screen = frame.peripheral("fullres_screen_0")
+    assert screen.count() > 5000, screen.count()
+    assert not any(line.startswith("ERROR") for line in frame.logs), frame.logs
+
+    disp = world.computer(9)
+    disp.attach("top", "modem")
+    disp.attach("fullres_screen_0", "fullres_screen", {"w": 256, "h": 192})
+    install(world, disp, "DSPLY")
+    world.run(15)
+    screen = disp.peripheral("fullres_screen_0")
+    assert disp.on and not any(line.startswith("ERROR") for line in disp.logs), disp.logs
+    colours = set(v for v in screen.px.values())
+    assert 0xEDEFF2 in colours and 0x8BC34A in colours, colours      # theme colours, not CC's 16
+
+
+def test_status_lights_and_chunk_loader(world):
+    srv = world.computer(1)
+    srv.attach("top", "modem")
+    srv.attach("chunk_loader_0", "chunk_loader")
+    install(world, srv, "DBSRV")
+    board = world.computer(3)
+    board.attach("top", "modem")
+    board.attach("monitor_0", "monitor", (164, 81))
+    board.attach("smart_light_0", "smart_light")
+    board.attach("smart_light_1", "smart_light", {"group": "decor"})
+    install(world, board, "STATS")
+    world.run(30)
+    assert srv.peripheral("chunk_loader_0").active
+    light = board.peripheral("smart_light_0")
+    assert light.colour == 0x22CC44 and light.brightness == 15, hex(light.colour)
+    siren = world.computer(4)
+    siren.attach("top", "modem")
+    install(world, siren, "SIREN")                                    # no speaker: crashes
+    world.run(40)
+    assert light.colour == 0xFF2222, hex(light.colour)
+    text = "\n".join(row[0] for row in board.monitor_cells()[0])
+    assert "chunks loaded" not in text                               # hardware is in TRMNL, not the list
+    # TRMNL-style detail: the status packet says what the server has
+    run_client(world, board, 'rednet.open("top")\nlocal _, p = rednet.receive("waiste_status", 30)\nwhile p.id ~= 1 do _, p = rednet.receive("waiste_status", 30) end\nprint("hw " .. tostring(p.hardware))\n')
+    assert "hw chunks loaded" in board.logs, board.logs[-3:]

@@ -3,7 +3,8 @@
 local config = require("config")
 local net = require("net")
 
-local speaker = peripheral.find("speaker") or error("no speaker attached", 0)
+-- a CC: Infrastructure advanced speaker if there is one (clearer, longer range), else CC's speaker
+local speaker = require("infra").speaker() or error("no speaker attached", 0)
 
 local NOTE = { instrument = "bit", volume = 1.0, pitch = 18 }
 local SINE = { frequency = 880, duration = 0.2, amplitude = 100, sampleRate = 48000 }
@@ -22,7 +23,8 @@ end
 local sine = sineBuffer()
 
 local function beep()
-  if config.get("waiste.beep.mode") == "sine" then
+  -- the advanced speaker only plays audio, no note block sounds: it always uses the tone
+  if config.get("waiste.beep.mode") == "sine" or not speaker.playNote then
     while not speaker.playAudio(sine) do os.pullEvent("speaker_audio_empty") end
   else
     speaker.playNote(NOTE.instrument, NOTE.volume, NOTE.pitch)

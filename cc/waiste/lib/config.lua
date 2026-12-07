@@ -39,6 +39,8 @@ M.DEFS = {
   ["waiste.db.name"] = { type = "string", description = "DNS name of the WaisteDB to use, e.g. shop.waiste. empty: the one on this network" },
   ["waiste.web.domain"] = { type = "string", description = "the web server's domain, e.g. shop.waiste. add it on the DNS server too" },
   ["waiste.web.root"] = { type = "string", default = "/www", description = "folder with the web server's pages" },
+  ["waiste.status.lights"] = { type = "string", default = "all", description = "status board: smart lights it colours. all, a light group name, or off" },
+  ["waiste.chunkLoader"] = { type = "boolean", description = "false: never switch on a CC: Infrastructure chunk loader (server programs do by default)" },
   ["waiste.apps"] = { type = "string", description = "store apps installed on this pocket, e.g. calc,notes" },
   ["waiste.pocket.accent"] = { type = "string", description = "pocket OS colour, e.g. lime" },
   ["waiste.pocket.pin"] = { type = "string", description = "pocket OS lock (salted, set it in Settings)" },

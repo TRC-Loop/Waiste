@@ -3,7 +3,8 @@
 local config = require("config")
 local net = require("net")
 
-local speaker = peripheral.find("speaker") or error("no speaker attached", 0)
+-- a CC: Infrastructure advanced speaker if there is one (clearer, longer range), else CC's speaker
+local speaker = require("infra").speaker() or error("no speaker attached", 0)
 
 local CONFIG = {
   lowHz = 450,          -- bottom of the sweep

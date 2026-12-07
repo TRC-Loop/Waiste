@@ -3,6 +3,10 @@
 -- a wireless modem reaches about 64 blocks. CC can't tell the two apart, so the wizard asks.
 -- everything sent over a modem is public: don't chat secrets.
 --
+-- with the CC: Infrastructure mod: on an Infra Pocket or Infra Tablet (built-in ender modem, pixel
+-- screen) it skips the modem question, uses the tablet's room and adds Photos in full colour. a
+-- crypto module (pocket upgrade) signs chat messages, so others can tell when a name is faked.
+--
 -- apps are lua files in /apps. the store installs the ones in the Waiste repo (roles.json "apps"),
 -- and you can write your own there too. an app is normal code with full access to the pocket,
 -- so the store only offers apps from the repo, never from websites.
@@ -13,6 +17,8 @@ local hash = require("hash")
 local net = require("net")
 local picker = require("picker")
 local update = require("update")
+local infra = require("infra")
+local wimg = require("wimg")
 
 local myId = os.getComputerID()
 local colourful = term.isColour()
@@ -22,6 +28,8 @@ local inChat = false
 local online = {}         -- id -> { packet, at }
 local APPS = "/apps"
 local DATA = "/appdata"
+local handScreen, device = infra.handheld()   -- pixel screen of an Infra Pocket/Tablet, or nil
+local crypto = peripheral.find("crypto")      -- crypto module upgrade, or nil
 
 local ACCENTS = { "lime", "cyan", "orange", "pink", "purple", "yellow", "lightBlue", "red" }
 
@@ -45,7 +53,63 @@ local function name()
 end
 
 local function modemKind()
+  if handScreen then return "ender" end   -- built into Infra handhelds
   return config.get("waiste.pocket.modem") or "wireless"
+end
+
+-- signed chat. trust on first use: the first key seen for a name is remembered, a message with
+-- that name and another key is marked. replays within 2 minutes aren't caught
+local pinned
+local function hex(s) return (s:gsub(".", function(ch) return ("%02x"):format(ch:byte()) end)) end
+
+local function pinnedKeys()
+  if pinned then return pinned end
+  pinned = {}
+  local f = fs.open(DATA .. "/chat-keys", "r")
+  if f then
+    pinned = textutils.unserialize(f.readAll()) or {}
+    f.close()
+  end
+  return pinned
+end
+
+local function savePinned()
+  if not fs.exists(DATA) then fs.makeDir(DATA) end
+  local f = fs.open(DATA .. "/chat-keys", "w")
+  f.write(textutils.serialize(pinned))
+  f.close()
+end
+
+local function chatPayload(m)
+  return "waiste-chat\0" .. tostring(m.from) .. "\0" .. tostring(m.text) .. "\0" .. tostring(m.at)
+end
+
+-- ok, new (first time this name), changed (another key than before), forged, unsigned, unchecked
+local function trust(msg)
+  if type(msg.key) ~= "string" or type(msg.sig) ~= "string" then return "unsigned" end
+  if not crypto then return "unchecked" end
+  if type(msg.at) ~= "number" or math.abs(os.epoch("utc") - msg.at) > 120000 then return "forged" end
+  local ok, valid = pcall(crypto.verify, msg.key, chatPayload(msg), msg.sig)
+  if not (ok and valid) then return "forged" end
+  local keys, k = pinnedKeys(), hex(msg.key)
+  if not keys[msg.from] then
+    keys[msg.from] = k
+    savePinned()
+    return "new"
+  end
+  return keys[msg.from] == k and "ok" or "changed"
+end
+
+local function myKey()
+  if not crypto then return nil end
+  local ok, has = pcall(crypto.hasKey)
+  if ok and not has then pcall(crypto.generateKey) end
+  local okKey, key = pcall(crypto.getPublicKey)
+  return okKey and key or nil
+end
+
+local function fingerprint(key)
+  return key and hex(crypto.hash(key)):sub(1, 12) or nil
 end
 
 local function fill(bg)
@@ -227,7 +291,8 @@ local function listen()
   while true do
     local sender, msg, protocol = rednet.receive()
     if protocol == net.CHAT and type(msg) == "table" and type(msg.text) == "string" then
-      chat[#chat + 1] = { at = clock.date("%H:%M"), from = tostring(msg.from or ("#" .. sender)):sub(1, 16), text = msg.text:sub(1, 200) }
+      msg.from = tostring(msg.from or ("#" .. sender)):sub(1, 16)
+      chat[#chat + 1] = { at = clock.date("%H:%M"), from = msg.from, text = msg.text:sub(1, 200), trust = trust(msg) }
       if #chat > 100 then table.remove(chat, 1) end
       if not inChat then unread = unread + 1 end
       os.queueEvent("pocket_chat")
@@ -252,17 +317,21 @@ local function chatApp()
   local text = ""
   while true do
     fill()
-    local w, h = bar("Chat  (public)", true)
-    -- newest messages at the bottom, wrapped
+    local w, h = bar(crypto and "Chat  (public, signed)" or "Chat  (public)", true)
+    -- newest messages at the bottom, wrapped. faked names in red with a !, unsigned ones grey
+    local INK = { ok = colours.white, new = col(colours.cyan), unsigned = col(colours.lightGrey),
+      unchecked = col(colours.lightGrey), changed = col(colours.red), forged = col(colours.red) }
     local lines = {}
     for _, m in ipairs(chat) do
-      for _, line in ipairs(wrapLines(m.at .. " " .. m.from .. ": " .. m.text, w)) do
-        lines[#lines + 1] = { text = line, mine = m.mine }
+      local bad = m.trust == "changed" or m.trust == "forged"
+      local ink = m.mine and accent() or INK[m.trust] or colours.white
+      for _, line in ipairs(wrapLines(m.at .. " " .. (bad and "!" or "") .. m.from .. ": " .. m.text, w)) do
+        lines[#lines + 1] = { text = line, ink = ink }
       end
     end
     local first = math.max(1, #lines - (h - 3) + 1)
     for i = first, #lines do
-      put(1, 2 + i - first, lines[i].text, lines[i].mine and accent() or colours.white, colours.black)
+      put(1, 2 + i - first, lines[i].text, lines[i].ink, colours.black)
     end
     if #lines == 0 then put(1, 3, "no messages yet", col(colours.lightGrey)) end
     term.setCursorPos(1, h)
@@ -280,7 +349,13 @@ local function chatApp()
       text = text:sub(1, -2)
     elseif event == "key" and a == keys.enter and text ~= "" then
       if rednet.isOpen() then
-        rednet.broadcast({ from = name(), text = text }, net.CHAT)
+        local msg = { from = name():sub(1, 16), text = text, at = os.epoch("utc") }
+        local key = myKey()
+        if key then
+          local ok, sig = pcall(crypto.sign, chatPayload(msg))
+          if ok then msg.key, msg.sig = key, sig end
+        end
+        rednet.broadcast(msg, net.CHAT)
         chat[#chat + 1] = { at = clock.date("%H:%M"), from = name(), text = text, mine = true }
       end
       text = ""
@@ -336,6 +411,47 @@ local function storeApp()
     end
     local ok, err = applyApps(list)
     if not ok then message("Store", "couldn't change the apps: " .. tostring(err)) end
+  end
+end
+
+-- Photos: the pictures from the repo's images/ folder, in full colour on the pixel screen of an
+-- Infra Pocket/Tablet. tap the left/right half (or the arrow keys) for the previous/next one
+local function photosApp()
+  fill()
+  bar("Photos", true)
+  centre(8, "loading pictures...", colours.white)
+  local manifest = update.fetchManifest() or update.localManifest()
+  local body, err = manifest and update.fetchFile(manifest, "images/index.json")
+  local index = body and textutils.unserializeJSON(body)
+  if type(index) ~= "table" or #index == 0 then
+    return message("Photos", "no pictures: " .. tostring(err or "upload some to images/ in the repo"))
+  end
+  local i = 1
+  while true do
+    fill()
+    bar("Photos", true)
+    centre(8, index[i].name, colours.white)
+    centre(10, ("%d / %d"):format(i, #index), col(colours.lightGrey))
+    local data, loadErr = update.fetchFile(manifest, "images/" .. index[i].file)
+    local pic, parseErr = data and wimg.parse(data)
+    if not pic then return message("Photos", tostring(loadErr or parseErr)) end
+    wimg.drawRGB(handScreen, pic)
+    handScreen.setGraphicsMode(true)
+    local step
+    repeat
+      local event, a, b = os.pullEvent()
+      if event == "screen_touch" then
+        local sw = handScreen.getSize()
+        step = b <= sw / 2 and -1 or 1
+      elseif event == "key" and (a == keys.left or a == keys.right) then
+        step = a == keys.left and -1 or 1
+      elseif event == "key" and (a == keys.tab or a == keys.q or a == keys.backspace) then
+        step = 0
+      end
+    until step
+    handScreen.setGraphicsMode(false)
+    if step == 0 then return end
+    i = (i - 1 + step) % #index + 1
   end
 end
 
@@ -493,7 +609,8 @@ local function wizard()
   -- 2 name, 3 colour, 4 modem, 5 PIN
   chooseName("Welcome  2/" .. total)
   chooseAccent("Your colour  3/" .. total)
-  chooseModem()
+  if handScreen then config.set("waiste.pocket.modem", "ender") else chooseModem() end
+  myKey()   -- a crypto module gets its key now, so chat is signed from the first message
   choosePin()
 
   -- 6 apps
@@ -528,6 +645,8 @@ local function wizard()
   for y = 4, 8 do put(1, y, (" "):rep(w), nil, accent()) end
   centre(6, "all set, " .. name() .. "!", colours.black, accent())
   local tips = "tap an app to open it, or use the arrows and enter. tab or the x closes an app. Settings changes everything from this setup."
+  if crypto then tips = tips .. " your chat messages are signed by your crypto module." end
+  if handScreen then tips = tips .. " this " .. device .. " has a built-in ender modem and Photos in full colour." end
   for i, line in ipairs(wrapLines(tips, w - 2)) do put(2, 9 + i, line, colours.white, colours.black) end
   centre(h, "press any key", col(colours.lightGrey))
   os.pullEvent("key")
@@ -541,7 +660,8 @@ local function settingsApp()
       items = {
         { label = "Name", detail = name(), value = "name" },
         { label = "Colour", detail = config.get("waiste.pocket.accent") or "lime", value = "colour" },
-        { label = "Modem", detail = modemKind(), value = "modem" },
+        { label = "Modem", detail = handScreen and "ender (built in)" or modemKind(), value = "modem" },
+        { label = "Chat key", detail = crypto and (fingerprint(myKey()) or "none") or "no crypto module", value = "key" },
         { label = "PIN", detail = config.get("waiste.pocket.pin") and "on" or "off", value = "pin" },
         { label = "Welcome wizard", detail = "run the setup again", value = "wizard" },
         { label = "About", detail = ("#%d  version %s"):format(myId, (update.localManifest() or {}).version or "?"), value = "about" },
@@ -552,7 +672,14 @@ local function settingsApp()
     if choice == nil or choice == "back" then return end
     if choice == "name" then chooseName("Name")
     elseif choice == "colour" then chooseAccent("Colour")
-    elseif choice == "modem" then chooseModem()
+    elseif choice == "modem" then
+      if handScreen then message("Modem", "the " .. device .. " has a built-in ender modem") else chooseModem() end
+    elseif choice == "key" then
+      if crypto then
+        message("Chat key", ("your chat messages are signed with this key:\n\n%s\n\nothers remember it the first time they see your name. if another key uses your name later, they see it in red.\n\nthe key stays in the crypto module: take the module out and it goes with it."):format(fingerprint(myKey()) or "?"))
+      else
+        message("Chat key", "put a crypto module (CC: Infrastructure) in this pocket computer to sign your chat messages. without one, anyone can chat with your name.")
+      end
     elseif choice == "pin" then
       fill()
       bar("PIN")
@@ -564,8 +691,9 @@ local function settingsApp()
       end
     elseif choice == "wizard" then wizard()
     elseif choice == "about" then
-      message("About", ("Waiste pocket OS\n\ncomputer #%d\nversion %s\nmodem: %s (%s)\n%d computers in range\n\nby TRC-Loop"):format(
-        myId, (update.localManifest() or {}).version or "?", modemKind(), rednet.isOpen() and "on" or "off", onlineCount()))
+      message("About", ("Waiste pocket OS\n\n%s #%d\nversion %s\nmodem: %s (%s)\nhardware: %s\n%d computers in range\n\nby TRC-Loop"):format(
+        device or "computer", myId, (update.localManifest() or {}).version or "?", modemKind(), rednet.isOpen() and "on" or "off",
+        infra.hardware() or "plain CC", onlineCount()))
     elseif choice == "code" then
       if picker.confirm("pick another program and reboot?") then
         config.set("waiste.role", nil)
@@ -583,6 +711,9 @@ local function tiles()
     { title = unread > 0 and ("Chat " .. unread) or "Chat", icon = unread > 0 and "(!)" or "...", colour = colours.lime, run = chatApp },
     { title = "People", icon = "o o", colour = colours.purple, run = peopleApp },
   }
+  if handScreen then
+    list[#list + 1] = { title = "Photos", icon = "[*]", colour = colours.cyan, run = photosApp }
+  end
   for _, a in ipairs(localApps()) do
     list[#list + 1] = { title = a.title, icon = a.icon, colour = a.colour, run = function() runApp(a.path, a.title) end }
   end
@@ -595,13 +726,14 @@ local function tiles()
   return list
 end
 
-local COLS, TILE_W, TILE_H, TOP = 3, 8, 3, 5
+local TILE_W, TILE_H, TOP = 8, 3, 5
 
 local function home()
   local selected, page = 1, 1
   while true do
     local list = tiles()
     local w, h = term.getSize()
+    local COLS = math.max(3, math.floor((w - 1) / (TILE_W + 1)))   -- 3 on a pocket, 5 on a tablet
     local rows = math.max(1, math.floor((h - TOP - 1) / (TILE_H + 1)))
     local perPage = rows * COLS
     local pages = math.max(1, math.ceil(#list / perPage))
