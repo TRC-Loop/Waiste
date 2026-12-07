@@ -38,6 +38,8 @@ M.DEFS = {
   ["waiste.router.base"] = { type = "number", description = "base number from the central DHCP server (set automatically)" },
   ["waiste.db.name"] = { type = "string", description = "DNS name of the WaisteDB to use, e.g. shop.waiste. empty: the one on this network" },
   ["waiste.web.domain"] = { type = "string", description = "the web server's domain, e.g. shop.waiste. add it on the DNS server too" },
+  ["waiste.mail.domain"] = { type = "string", description = "the mail server's domain, e.g. shop.waiste. add it on the DNS server too" },
+  ["waiste.mail.open"] = { type = "boolean", default = true, description = "mail server: anyone may make a mailbox (false: no new ones)" },
   ["waiste.web.root"] = { type = "string", default = "/www", description = "folder with the web server's pages" },
   ["waiste.status.lights"] = { type = "string", default = "all", description = "status board: smart lights it colours. all, a light group name, or off" },
   ["waiste.noise.mode"] = { type = "string", default = "colour", description = "noise: colour, grey or bw" },

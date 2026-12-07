@@ -35,7 +35,8 @@ local LOG_SIZE = 200
 local LOG_FILE = "/waiste/router.log"
 
 local myId = os.getComputerID()
-local RELAYED = { [net.DHCP] = "dhcp", [net.DNS] = "dns", [net.HTTP] = "web" }   -- protocol -> central server's hostname
+local RELAYED = { [net.DHCP] = "dhcp", [net.DNS] = "dns", [net.HTTP] = "web", [net.MAIL] = "mail" }   -- protocol -> central server's hostname
+local BY_DOMAIN = { [net.HTTP] = true, [net.MAIL] = true }   -- servers host these under their domain
 local base = config.get("waiste.router.base")
 
 -- modems
@@ -345,8 +346,8 @@ local function fromInternet(frame, reply)
     if type(msg) ~= "table" or msg.reqId == nil then
       return drop(("%s from #%d without reqId"):format(protocol, sender))
     end
-    -- web requests name their site, so one base can have several web servers
-    local host = protocol == net.HTTP and type(msg.host) == "string" and msg.host or nil
+    -- web and mail requests name their domain, so one base can have several servers
+    local host = BY_DOMAIN[protocol] and type(msg.host) == "string" and msg.host or nil
     local known = servers[host and (protocol .. "@" .. host) or protocol]
     local server = known and known.id
     if not server then
@@ -544,29 +545,29 @@ local function relayLoop()
       if not base then err = "the router has no base number yet" end
     end
     if not err then
-      if job.protocol == net.HTTP then
-        -- a browser on our LAN opens a site in another base
+      if BY_DOMAIN[job.protocol] then
+        -- a browser (or mail app) on our LAN reaches a domain in another base
         local to = tonumber(fields.to)
         if not to then
           err = "no target"
         elseif to == myId then
           -- our own public address: the site is on our LAN
-          local server = rednet.lookup(net.HTTP, fields.host)
+          local server = rednet.lookup(job.protocol, fields.host)
           if server then
             counter = counter + 1
             fields.reqId = ("o%d-%d"):format(myId, counter)
-            rednet.send(server, fields, net.HTTP)
+            rednet.send(server, fields, job.protocol)
             local e = waitFor("rednet_message", function(e)
-              return e[2] == server and e[4] == net.HTTP and type(e[3]) == "table" and e[3].reqId == fields.reqId
+              return e[2] == server and e[4] == job.protocol and type(e[3]) == "table" and e[3].reqId == fields.reqId
             end, 8)
-            if e then reply = e[3] else err = "web server did not answer" end
+            if e then reply = e[3] else err = RELAYED[job.protocol] .. " server did not answer" end
           else
-            err = "no web server for " .. tostring(fields.host)
+            err = "no " .. RELAYED[job.protocol] .. " server for " .. tostring(fields.host)
           end
         else
           counter = counter + 1
           fields.reqId = ("o%d-%d"):format(myId, counter)
-          reply, err = callInternet(net.HTTP, to, fields)
+          reply, err = callInternet(job.protocol, to, fields)
         end
       else
         reply, err = callCentral(job.protocol, fields)

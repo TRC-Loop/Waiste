@@ -77,9 +77,15 @@ local function newScreen(w, h, isMonitor)
   function t.getBackgroundColour() return 2 ^ tonumber(s.bg, 16) end
   function t.setCursorBlink() end
   function t.isColour() return true end
-  function t.setPaletteColour(c, hex) s.palette[tonumber(colours.toBlit(c), 16) + 1] = hex end
-  function t.getPaletteColour(c) return s.palette[tonumber(colours.toBlit(c), 16) + 1] end
-  function t.nativePaletteColour(c) return NATIVE[tonumber(colours.toBlit(c), 16) + 1] end
+  -- like CC: set takes a hex number or r, g, b (0-1); get and native give r, g, b
+  local function rgb(hex) return math.floor(hex / 65536) % 256 / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255 end
+  function t.setPaletteColour(c, r, g, b)
+    local hex = r
+    if g then hex = math.floor(r * 255 + 0.5) * 65536 + math.floor(g * 255 + 0.5) * 256 + math.floor(b * 255 + 0.5) end
+    s.palette[tonumber(colours.toBlit(c), 16) + 1] = hex
+  end
+  function t.getPaletteColour(c) return rgb(s.palette[tonumber(colours.toBlit(c), 16) + 1]) end
+  function t.nativePaletteColour(c) return rgb(NATIVE[tonumber(colours.toBlit(c), 16) + 1]) end
   if isMonitor then
     function t.setTextScale(scale) s.scale = scale end
   end
@@ -122,6 +128,9 @@ function os.startTimer(t) return py.start_timer(t) end
 function os.cancelTimer(id) py.cancel_timer(id) end
 function os.clock() return py.clock() end
 function os.epoch() return py.epoch() end
+-- dates follow the virtual clock too (CC's os.date uses the real time of the server)
+local realDate = os.date
+function os.date(format, time) return realDate(format, time or math.floor(py.epoch() / 1000)) end
 function os.getComputerID() return py.id end
 function os.getComputerLabel() return py.get_label() end
 function os.setComputerLabel(label) py.set_label(label) end
@@ -443,6 +452,16 @@ function __fake_crypto(name, opts)
   function c.sign(data) return "SIG" .. h(key .. "|" .. data) end
   function c.verify(pub, data, sig) return sig == "SIG" .. h(pub .. "|" .. data) end
   function c.hash(data) return h(data) end
+  function c.random(n) local out = {} for i = 1, n do out[i] = string.char(math.random(0, 255)) end return table.concat(out) end
+  -- stand-in: the message names the key it is for, only that key's owner opens it
+  function c.encrypt(pub, data) return "ENC" .. #pub .. ":" .. pub .. data end
+  function c.decrypt(msg)
+    local n, rest = msg:match("^ENC(%d+):(.*)$")
+    if not n then return nil, "not a message" end
+    n = tonumber(n)
+    if rest:sub(1, n) ~= key then return nil, "not for this key" end
+    return rest:sub(n + 1)
+  end
   peripheral.attach(name, "crypto", c)
 end
 

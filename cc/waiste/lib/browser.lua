@@ -10,6 +10,7 @@
 local net = require("net")
 local page = require("page")
 local rpc = require("rpc")
+local domain = require("domain")
 
 local M = {}
 
@@ -19,21 +20,6 @@ local function split(url)
   if not host then return nil end
   if path == "" then path = "/" end
   return host:lower(), path
-end
-
--- a modem straight to the internet: rednet open on an ender / wireless modem
-local function onInternet()
-  local _, wireless = net.modems()
-  for _, name in ipairs(wireless) do
-    if rednet.isOpen(name) then return true end
-  end
-  return false
-end
-
-local function myBase()
-  local address = settings.get("waiste.address")
-  local _, n = rpc.parseAddress(address)
-  return n
 end
 
 -- the start page: every site the DNS server knows
@@ -57,33 +43,7 @@ function M.fetch(url, form)
   if not host then return nil, "not an address: " .. tostring(url) end
   if not rednet.isOpen() then return nil, "no modem" end
   if host == "home" then return homePage() end
-  local target, address = tonumber(host:match("^#(%d+)$")), nil
-  if not target then
-    local r, err = rpc.call(net.DNS, "dns", "resolve", { name = host }, 6)
-    if not r then return nil, "DNS: " .. tostring(err) end
-    target, address = r.id, r.address
-    if not target then return nil, host .. " points to " .. tostring(r.address) .. ", nobody has that address" end
-  end
-  local request = { path = path, form = form, host = host, from = os.getComputerID() }
-  local data, err
-  if onInternet() then
-    data, err = rpc.callId(target, net.HTTP, "get", request, 8)
-  else
-    local a, n, _, d = rpc.parseAddress(address)
-    local base = myBase()
-    local here = base and n == base and (a == 10 or (a == 100 and d == 1))
-    if here or not address then
-      -- in this base: the web server is on our cable, found by its domain
-      local server = (a == 10 and d ~= 1) and target or rednet.lookup(net.HTTP, host)
-      if not server then return nil, "no web server for " .. host .. " on this network" end
-      data, err = rpc.callId(server, net.HTTP, "get", request, 8)
-    else
-      local router = rednet.lookup(net.ROUTER)
-      if not router then return nil, "no router on this network, the internet is out of reach" end
-      request.to = target
-      data, err = rpc.callId(router, net.HTTP, "get", request, 12)
-    end
-  end
+  local data, err = domain.call(net.HTTP, host, "get", { path = path, form = form }, 8)
   if not data then return nil, err end
   return data.body or "", nil, data.title
 end
@@ -158,11 +118,19 @@ function M.run(start)
   end
 
   load(url, nil, true)
+  local dragY
   while true do
     M.drawFrame()
     local event, a, b, c = os.pullEvent()
-    if event == "mouse_click" then
+    if event == "mouse_drag" and dragY then
+      -- drag the page up / down with the finger
+      scroll = math.max(0, math.min(math.max(0, #rows - (h - 2)), scroll + (dragY - c)))
+      dragY = c
+    elseif event == "mouse_up" then
+      dragY = nil
+    elseif event == "mouse_click" then
       local x, y = b, c
+      dragY = y > 1 and y < h and y or nil
       if y == 1 and x == w then return
       elseif y == 1 and x <= 2 then
         if #history > 0 then load(table.remove(history), nil, true) end

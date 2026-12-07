@@ -93,7 +93,8 @@
         "waiste/lib/page.lua",
         "waiste/lib/ui.lua",
         "waiste/lib/waistedb.lua",
-        "waiste/roles/dbapp.lua"
+        "waiste/roles/dbapp.lua",
+        "waiste/lib/domain.lua"
       ],
       "interactive": true
     },
@@ -143,7 +144,27 @@
       "files": [
         "waiste/lib/page.lua",
         "waiste/lib/browser.lua",
-        "waiste/lib/wimg.lua"
+        "waiste/lib/wimg.lua",
+        "waiste/lib/domain.lua",
+        "waiste/lib/pui.lua",
+        "waiste/lib/appkit.lua",
+        "waiste/lib/ui.lua",
+        "waiste/lib/waistedb.lua",
+        "waiste/roles/trmnl.lua",
+        "waiste/roles/dbapp.lua",
+        "waiste/pocket/calendar.lua",
+        "waiste/pocket/centres.lua",
+        "waiste/pocket/chat.lua",
+        "waiste/pocket/contacts.lua",
+        "waiste/pocket/files.lua",
+        "waiste/pocket/lock.lua",
+        "waiste/pocket/mail.lua",
+        "waiste/pocket/maps.lua",
+        "waiste/pocket/photos.lua",
+        "waiste/pocket/settings.lua",
+        "waiste/pocket/setup.lua",
+        "waiste/pocket/store.lua",
+        "waiste/pocket/sys.lua"
       ],
       "interactive": true,
       "wizard": true
@@ -153,15 +174,49 @@
       "title": "Noise on LED panels",
       "main": "waiste/roles/noise.lua",
       "quiet": true
+    },
+    "MAILS": {
+      "name": "mail",
+      "title": "Mail server",
+      "main": "waiste/roles/mails.lua",
+      "quiet": true
     }
   },
   "apps": {
     "calc": {
       "title": "Calc",
-      "detail": "calculator",
+      "detail": "scientific, history, crafting math",
       "icon": "+-=",
       "colour": "orange",
       "main": "apps/calc.lua"
+    },
+    "convert": {
+      "title": "Convert",
+      "detail": "stacks, shulkers, nether, time",
+      "icon": "<->",
+      "colour": "pink",
+      "main": "apps/convert.lua"
+    },
+    "drop": {
+      "title": "Drop",
+      "detail": "stack falling pieces, clear rows",
+      "icon": ":::",
+      "colour": "purple",
+      "main": "apps/drop.lua"
+    },
+    "merge": {
+      "title": "Merge",
+      "detail": "slide and merge number tiles",
+      "icon": "2+2",
+      "colour": "yellow",
+      "main": "apps/merge.lua"
+    },
+    "mines": {
+      "title": "Mines",
+      "detail": "clear the field, flag the mines",
+      "icon": "[*]",
+      "colour": "red",
+      "main": "apps/mines.lua"
     },
     "notes": {
       "title": "Notes",
@@ -170,12 +225,33 @@
       "colour": "yellow",
       "main": "apps/notes.lua"
     },
+    "paddle": {
+      "title": "Paddle",
+      "detail": "keep the ball in play",
+      "icon": "|o|",
+      "colour": "lightBlue",
+      "main": "apps/paddle.lua"
+    },
+    "paint": {
+      "title": "Paint",
+      "detail": "draw, save, make a wallpaper",
+      "icon": "~*~",
+      "colour": "magenta",
+      "main": "apps/paint.lua"
+    },
     "timer": {
       "title": "Timer",
       "detail": "stopwatch and countdown",
       "icon": "(:)",
       "colour": "cyan",
       "main": "apps/timer.lua"
+    },
+    "todo": {
+      "title": "Todo",
+      "detail": "lists you can tick off",
+      "icon": "[v]",
+      "colour": "green",
+      "main": "apps/todo.lua"
     },
     "worm": {
       "title": "Worm",

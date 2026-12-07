@@ -26,8 +26,9 @@ After the reboot it asks for the code. The DB app codes also ask for your name, 
 | `DHCPS` | central address server: a static address for every computer, stored in WaisteDB | computer + wired modem (central base) |
 | `DNSRV` | DNS server: domains are added on its screen, anyone can look them up | computer + wired modem (central base) |
 | `WEBSV` | web server: pages from `/www`, `.lua` pages run on the server (like PHP) | computer + wired modem (in a base) |
-| `POCKT` | pocket OS: welcome wizard, app grid, browser, chat, app store, PIN lock | advanced pocket computer + ender modem (or wireless) |
-| `NOISE` | random noise on LED panels / full-res screens: colour, grey or black+white, keys change it live | computer + CC: Infrastructure LED panels or full-res screens |
+| `POCKT` | pocket OS: home screen with widgets, chat, mail, contacts, calendar + alarms, maps, files, browser, store with games and tools, PIN lock. All by tapping | advanced pocket computer + ender modem (or wireless) |
+| `MAILS` | mail server for a domain: mailboxes like `you@shop.waiste` for the pocket OS | computer + wired modem (in a base) |
+| `NOISE` | random noise on LED panels / full-res screens: colour, grey or black+white, buttons on its screen change it live | computer + CC: Infrastructure LED panels or full-res screens |
 | `SIREN` | air raid siren | computer + speaker |
 | `BEEPS` | beep on start and on redstone pulses | computer + speaker |
 
@@ -124,17 +125,40 @@ Every computer gets a static address from the central address server (`DHCPS`), 
 
 Put an **ender modem** in an **advanced pocket computer** (craft them together) and install `POCKT`. An ender modem works at any distance and in every dimension. A wireless modem works too, but only reaches about 64 blocks (more when high up). A normal (grey) pocket computer runs it without colours and without touch.
 
-The first start runs a welcome wizard: your name, your colour, which modem it has, an optional PIN and the apps you want. Everything can be changed later in Settings, which can also run the wizard again.
+Everything works by **tapping**. The keyboard is only needed to type text (names, messages); arrow keys, enter and tab work as extras.
 
-- **Home:** a grid of apps, tap one or use the arrows and enter. Tab or the red x closes an app.
-- **Browser:** websites (see below). `l` opens the address bar.
-- **Chat:** public chat with everyone in range. It's sent over the modem, so anyone can read it.
-- **People:** which Waiste computers are in range.
-- **Store:** apps from this repo, kept up to date like everything else: Calc, Notes, Timer, Worm.
-- **Photos:** on an Infra Pocket or Infra Tablet (CC: Infrastructure), the pictures from `images/` in full colour. Tap the left/right half for the previous/next one.
+The first start runs a welcome wizard: your name, theme and colour, which modem it has, an optional PIN (a PIN pad) and the apps you want. Settings can change all of it and run the wizard again. **A pocket from the first pocket OS wipes its pocket data once** (apps, app data, chats, PIN, pocket settings) and runs the wizard again; `Settings > Reset pocket` does the same on purpose.
+
+- **Home:** apps on pages (swipe, or tap the dots), a clock widget with the date and the next alarm, a dock with Chat, Mail, Browser and Settings. Red badges count what's new.
+- **Status bar:** tap the time for the **notification centre**, the right side for the **control centre** (modem on/off, silence banners, share location, light/dark, animations, sounds, lock).
+- **Chat:** the public channel, **groups** (a group is a name: everyone who joins the same name is in it) and **direct messages** to contacts. Public and group messages can be read by anyone in range.
+- **Mail:** a mailbox like `you@shop.waiste` on a mail server (`MAILS`, below). New mail shows up as a notification within a minute.
+- **Contacts:** name, computer id and mail address. **Nearby** lists the Waiste computers around: tap one to add it.
+- **Calendar:** a month view with events, and **alarms** (once, daily, weekdays) that ring with a banner and a chime in any app.
+- **Maps:** your GPS position (needs `gps host` computers, like plain CC), saved places with distance and direction, a small map, and friends who share their location.
+- **Files:** browse the disk, read text files, run programs, rename, copy, delete, new folders.
+- **Browser** (websites, below), **Remote** (the network terminal), **Database** (the WaisteDB app), **Photos** (Infra handhelds), **Shell**.
+- **Store:** Calc (scientific, crafting math, history), Convert (stacks, shulkers, nether coordinates, time), Todo, Notes, Timer, Paint (save pictures, use one as wallpaper), and games: Mines, Merge, Drop, Paddle, Worm.
+- **Look:** themes Dark, Light, Retro and High contrast, nine accent colours, wallpapers (plain, horizon, dots or a painting). Apps zoom open, screens slide, the lock screen fades; `Animations` turns it off.
 - **Lock:** with a PIN, the pocket starts locked and ctrl+t is ignored on the lock screen. It keeps friends out, not admins or someone who holds ctrl+t while it boots: CC has no real security on the computer itself.
 
-**Apps** are lua files in `/apps`. Your own go there too (`edit /apps/mine.lua`) and show up on the home screen. An app gets a global `app` with `app.bar(title)` (top bar with the x), `app.isClose(event, ...)`, `app.accent`, `app.data(file)` (a path in `/appdata`) and `app.message(title, text)`. Store apps live in `cc/apps/` and `apps` in `cc/roles.json`. Apps are code with full access to the pocket, so the store only offers apps from this repo (reviewed by pull request), never from websites.
+Hover effects need `mouse_move` events. CraftOS-PC sends them; CC: Tweaked in Minecraft doesn't, so in the game buttons light up when they are pressed instead.
+
+**Apps** are lua files in `/apps`. Your own go there too and show up on the home screen. An app gets a global `app` (`cc/waiste/lib/appkit.lua`): `app.header(title)` draws the status and navigation bar ("«Home"), `app.button(x, y, label, opts)` draws a button, `app.event(...)` turns an event into a button id (`"close"` for «Home), `app.ask`, `app.confirm`, `app.message`, `app.list`, `app.load`/`app.save` (data in `/appdata`), `app.notify(title, text)`, and `app.C` for the theme's colours. Store apps live in `cc/apps/` and `apps` in `cc/roles.json`. Apps are code with full access to the pocket, so the store only offers apps from this repo (reviewed by pull request), never from websites.
+
+## Mail (`MAILS`)
+
+A mail server hosts the mailboxes of one domain. Pockets send mail straight to the recipient's domain through DNS and the routers, like websites.
+
+1. Put a computer with a wired modem on a base's cable and run `set waiste.mail.domain shop.waiste` in its shell (the domain you want; without it the server calls itself `mail-<id>`).
+2. Install `MAILS` on it.
+3. On the DNS server, add the domain and point it at the base router's public address (`100.<base>.0.1`). If the base already has a website under that domain, that entry is already there and serves both.
+4. In the central base only: the central router opens just what's listed in `waiste.router.expose`, so add `waiste_mail` there (e.g. `set waiste.router.expose waiste_dhcp,waiste_dns,waiste_http,waiste_mail`). Other bases forward mail by the domain without any setting.
+5. On a pocket: **Mail > Make a mailbox**, `you@shop.waiste` and a password.
+
+`set waiste.mail.open false` on the server stops new mailboxes; existing ones keep working. A mailbox holds 200 messages of up to 4000 characters.
+
+The password never leaves the pocket: the server only stores a hash of the address and password, which the pocket sends with each request. Someone listening on an ender modem can catch that hash and replay it, so a mailbox is private among friends, not against a determined snoop. Mail and messages are not encrypted on the way. Direct chat messages between two pockets with crypto modules are.
 
 ## CC: Infrastructure (optional)
 
@@ -144,14 +168,16 @@ Everything above runs on plain CC: Tweaked. With the [CC: Infrastructure](https:
 |---|---|
 | every computer | reports its ccinfra hardware (crypto, screens, chunk loader, power in watts) in the status broadcast; TRMNL shows it under **hardware** |
 | servers (everything not interactive) | switch on a **chunk loader** on their cable, so DHCP, DNS and DB servers keep running with nobody around. `set waiste.chunkLoader false` stops that for one computer |
-| `POCKT` | **Infra Pocket / Infra Tablet**: no modem question (ender modem built in), 5 tiles per row on the tablet, **Photos** in full colour on the pixel screen. A **crypto module** upgrade on a CC pocket computer signs chat messages (see below) |
+| `POCKT` | **Infra Pocket / Infra Tablet**: no modem question (ender modem built in), 6 apps per row on the tablet, **Photos** in full colour on the pixel screen. A **crypto module** upgrade on a CC pocket computer signs chat messages, mail and shared locations, and encrypts direct messages (see below) |
 | `IMAGE` | **full-res screens and LED panels** next to monitors in the monitor list; pictures there are drawn in true colour |
 | `DSPLY` | full-res screens and LED panels: the same slides in the theme's real colours |
 | `STATS` | **smart lights and LED strips** on its cable show the state: green fine, orange warning, red crash. `set waiste.status.lights <group>` drives only one light group, `off` none. Computers without power (PoE) show in red |
 | `SIREN`, `BEEPS` | an **advanced speaker** if there is one (it has no note block sounds, so `BEEPS` plays its tone) |
 | `ROUTR` | logs when a **fibre** line on its cable goes up or down |
 
-**Signed chat:** with a crypto module, every chat message carries a signature. The first key seen for a name is remembered on each pocket. A later message with that name and another key shows in red with a `!`, unsigned messages in grey. This is trust on first use: whoever chats first with a name owns it on that pocket, and replays within 2 minutes aren't caught. A central certificate authority (the mod's `ccinfra.ca`) would fix both and is the next step.
+**Signed chat and mail:** with a crypto module, every chat message and mail carries a signature. The first key seen for a name is remembered on each pocket. A later message with that name and another key shows in red with a `!`; a mail says whether it is signed, by a known key, or forged. This is trust on first use: whoever chats first with a name owns it on that pocket, and chat replays within 2 minutes aren't caught. A central certificate authority (the mod's `ccinfra.ca`) would fix both and is the next step.
+
+**Encrypted direct messages:** when both pockets have a crypto module and know each other's key (after the first signed message), direct messages are encrypted for the other pocket's key. Public and group chat can't be: everyone may read them.
 
 A full-res screen has 32 pixels per block by default (`screens.pixelsPerBlock`), so an 8x6 wall is 256x192: true colour, but fewer pixels than a CC monitor's teletext at text scale 0.5. The status board therefore stays on CC monitors. Raise `pixelsPerBlock` on the server for sharper screens.
 

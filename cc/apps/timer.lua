@@ -1,8 +1,12 @@
--- Timer: stopwatch, and a countdown that flashes the screen when it ends
+-- Timer: a stopwatch with laps, and a countdown that flashes and sends a notification when it
+-- ends. space = start / stop
+local ui, C = app.ui, app.C
+
 local mode = "stopwatch"
-local running, startedAt, elapsed = false, 0, 0     -- stopwatch, seconds
-local countdown, endsAt, done = 60, nil, false        -- countdown, seconds
-local spots = {}
+local running, startedAt, elapsed, laps = false, 0, 0, {}  -- stopwatch, seconds
+local saved = app.load("timer", {})
+local countdown = tonumber(saved.countdown) or 60           -- countdown, seconds
+local endsAt, done = nil, false
 
 local function now() return os.epoch("utc") / 1000 end
 
@@ -11,58 +15,67 @@ local function fmt(s)
   return ("%02d:%02d.%d"):format(math.floor(s / 60), math.floor(s % 60), math.floor(s * 10) % 10)
 end
 
-local function button(x, y, w, label, bg, id)
-  term.setBackgroundColour(bg)
-  term.setTextColour((bg == app.accent or bg == colours.white) and colours.black or colours.white)
-  term.setCursorPos(x, y)
-  term.write((" "):rep(w))
-  term.setCursorPos(x + math.floor((w - #label) / 2), y)
-  term.write(label)
-  spots[#spots + 1] = { x = x, y = y, w = w, id = id }
+local function stopwatchTime() return elapsed + (running and now() - startedAt or 0) end
+
+local function shownTime()
+  if mode == "stopwatch" then return fmt(stopwatchTime()) end
+  return fmt(endsAt and (endsAt - now()) or (done and 0 or countdown))
 end
 
-local timer = os.startTimer(0.1)
-while true do
+local W, H, timeY = 26, 20, 7
+
+-- the big time, in a card in the middle
+local function drawTime()
   local flash = done and math.floor(now() * 2) % 2 == 0
-  term.setBackgroundColour(flash and app.accent or colours.black)
-  term.clear()
-  local w = app.bar("Timer")
-  spots = {}
-  button(2, 3, 11, "stopwatch", mode == "stopwatch" and colours.white or colours.grey, "mode_s")
-  button(w - 11, 3, 11, "countdown", mode == "countdown" and colours.white or colours.grey, "mode_c")
-  local shown
+  local bg = flash and app.colour(colours.red) or C.surface
+  local fg = flash and ui.on(colours.red) or C.text
+  ui.fill(term, 3, timeY - 1, W - 4, 3, bg)
+  local text = shownTime()
+  ui.centre(term, timeY, text, fg, bg)
+  if mode == "countdown" and done then ui.centre(term, timeY + 1, "time's up", fg, bg) end
+end
+
+local function draw()
+  W, H = app.header("Timer")
+  local half = math.floor((W - 2) / 2)
+  app.button(2, 3, "Stopwatch", { w = half, id = "mode_s", selected = mode == "stopwatch" })
+  app.button(2 + half, 3, "Countdown", { w = W - 2 - half, id = "mode_c", selected = mode == "countdown" })
+  timeY = 7
+  drawTime()
+  local bw = math.floor((W - 5) / 2)
+  local by = 11
   if mode == "stopwatch" then
-    shown = fmt(elapsed + (running and now() - startedAt or 0))
-  else
-    shown = fmt(endsAt and (endsAt - now()) or countdown)
-  end
-  term.setBackgroundColour(flash and app.accent or colours.black)
-  app.centre(8, shown, colours.white)
-  if mode == "stopwatch" then
-    button(2, 12, 11, running and "stop" or "start", app.accent, "go")
-    button(w - 11, 12, 11, "reset", colours.grey, "reset")
-  else
-    if not endsAt then
-      button(2, 11, 5, "-1m", colours.grey, "m-")
-      button(8, 11, 5, "-10s", colours.grey, "s-")
-      button(w - 11, 11, 5, "+10s", colours.grey, "s+")
-      button(w - 5, 11, 5, "+1m", colours.grey, "m+")
+    app.button(2, by, running and "Stop" or "Start", { w = bw, h = 2, style = "filled", id = "go",
+      colour = running and colours.red or colours.green })
+    if running then
+      app.button(W - bw, by, "Lap", { w = bw, h = 2, id = "lap" })
+    else
+      app.button(W - bw, by, "Reset", { w = bw, h = 2, id = "reset", disabled = elapsed == 0 })
     end
-    button(2, 14, 11, (endsAt or done) and "stop" or "start", app.accent, "go")
-    button(w - 11, 14, 11, "reset", colours.grey, "reset")
-  end
-  local event, a, b, c = os.pullEvent()
-  if app.isClose(event, a, b, c) then return end
-  local id
-  if event == "timer" and a == timer then
-    timer = os.startTimer(0.1)
-    if endsAt and now() >= endsAt then endsAt, done = nil, true end
-  elseif event == "key" and a == keys.space then id = "go"
-  elseif event == "mouse_click" then
-    for _, s in ipairs(spots) do
-      if c == s.y and b >= s.x and b < s.x + s.w then id = s.id end
+    local y = by + 3
+    for i = #laps, math.max(1, #laps - (H - y)), -1 do
+      if y > H then break end
+      ui.put(term, 3, y, "Lap " .. i, C.dim, C.bg)
+      local t = fmt(laps[i])
+      ui.put(term, W - 1 - #t, y, t, C.text, C.bg)
+      y = y + 1
     end
+  else
+    if not endsAt and not done then
+      local sw = math.floor((W - 5) / 4)
+      local labels = { { "-1m", "m-" }, { "-10s", "s-" }, { "+10s", "s+" }, { "+1m", "m+" } }
+      for i, l in ipairs(labels) do
+        app.button(2 + (i - 1) * (sw + 1), 10, l[1], { w = sw, id = l[2] })
+      end
+      by = 12
+    end
+    app.button(2, by + 1, (endsAt or done) and "Stop" or "Start", { w = bw, h = 2, style = "filled", id = "go",
+      colour = (endsAt or done) and colours.red or colours.green })
+    app.button(W - bw, by + 1, "Reset", { w = bw, h = 2, id = "reset", disabled = not endsAt and not done })
   end
+end
+
+local function act(id)
   if id == "mode_s" then mode = "stopwatch"
   elseif id == "mode_c" then mode = "countdown"
   elseif id == "m-" then countdown = math.max(10, countdown - 60)
@@ -74,7 +87,35 @@ while true do
     running = not running
   elseif id == "go" then
     if endsAt or done then endsAt, done = nil, false else endsAt = now() + countdown end
-  elseif id == "reset" and mode == "stopwatch" then running, elapsed = false, 0
+  elseif id == "lap" and running then laps[#laps + 1] = stopwatchTime()
+  elseif id == "reset" and mode == "stopwatch" then running, elapsed, laps = false, 0, {}
   elseif id == "reset" then endsAt, done = nil, false
+  else return false end
+  app.save("timer", { countdown = countdown })
+  return true
+end
+
+draw()
+local timer = os.startTimer(0.1)
+while true do
+  local event, a, b, c = os.pullEvent()
+  local id = app.event(event, a, b, c)
+  if id == "close" then return end
+  -- a tapped button flashes with sleep(), which eats our tick: start a new one
+  if id then timer = os.startTimer(0.1) end
+  if event == "timer" and a == timer then
+    timer = os.startTimer(0.1)
+    if endsAt and now() >= endsAt then
+      endsAt, done = nil, true
+      app.notify("Timer", "time's up")
+      draw()
+    elseif running or endsAt or done then
+      drawTime()
+    end
+  elseif event == "key" and a == keys.space then
+    act("go")
+    draw()
+  elseif id and act(id) then
+    draw()
   end
 end

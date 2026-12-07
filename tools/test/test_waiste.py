@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from ccsim import REPO, World  # noqa: E402
+from apphelp import find, tap  # noqa: E402
 import manifest as manifest_tool  # noqa: E402
 
 
@@ -1073,122 +1074,199 @@ def test_slideshow_fits_any_monitor(world, size):
 
 # pocket OS
 
-def pocket_setup(world, pocket, name="Arne", pin="", modem_question=True):
-    """Installs POCKT and walks through the welcome wizard."""
+def pocket_setup(world, pocket, name="Arne", pin="", modem_question=True, untick=None):
+    """Installs POCKT and taps through the welcome wizard."""
     install(world, pocket, "POCKT")
     world.run(2)
     assert "W A I S T E" in pocket.screen(), pocket.screen()
-    pocket.key("enter")                              # start
-    world.run(0.5)
-    assert "what should we call you" in pocket.screen(), pocket.screen()
+    tap(world, pocket, "Get started", wait=0.5)
+    assert "What should we call you" in pocket.screen(), pocket.screen()
     pocket.type(name + "\n")
     world.run(0.5)
-    assert "pick a colour" in pocket.screen(), pocket.screen()
-    pocket.key("right")                              # cyan
-    pocket.key("enter")
-    world.run(0.5)
+    assert "Make it yours" in pocket.screen(), pocket.screen()
+    tap(world, pocket, "Continue", wait=0.5)
     if modem_question:
-        assert "Modem  4/6" in pocket.screen(), pocket.screen()
-        pocket.key("enter")                          # ender
-        world.run(0.5)
-    assert "lock it with a PIN" in pocket.screen(), pocket.screen()
-    pocket.type(pin + "\n")
+        assert "Which modem" in pocket.screen(), pocket.screen()
+        tap(world, pocket, "Ender modem", wait=0.5)
+    assert "Lock it with a PIN" in pocket.screen(), pocket.screen()
     if pin:
-        world.run(0.3)
-        pocket.type(pin + "\n")
-    world.run(0.5)
+        tap(world, pocket, "Set a PIN", wait=0.5)
+        for digit in pin:                                  # the PIN pad, by tapping
+            tap(world, pocket, digit, wait=0.1, below=9)
+        tap(world, pocket, "OK", wait=0.5, below=9)
+        assert "Repeat your PIN" in pocket.screen(), pocket.screen()
+        pocket.type(pin + "\n")                            # typing digits works too
+        world.run(0.5)
+    else:
+        tap(world, pocket, "Not now", wait=0.5)
     screen = pocket.screen()
-    assert "[x] Calc" in screen and "[x] Worm" in screen, screen  # all apps picked by default
-    pocket.key("down")                              # untick Notes
-    pocket.key("enter")
+    assert "Calc" in screen and "Worm" in screen, screen    # every app picked by default
+    if untick:
+        tap(world, pocket, untick, wait=0.3)
+    tap(world, pocket, "Next", wait=0.3, below=1)
+    world.run(5)
+    assert "Welcome, " + name in pocket.screen(), pocket.screen()
+    tap(world, pocket, "Start", wait=1)
+
+
+def home_has(pocket, title):
+    return any(title in line for line in pocket.screen().splitlines()[2:-4])
+
+
+def open_app(world, pocket, title, wait=1):
+    """Finds an app on the home screen pages (swiping right) and taps it."""
+    w, h = len(pocket.screen().splitlines()[0]), len(pocket.screen().splitlines())
+    for _ in range(4):                       # back to page 1
+        pocket.key("left")
     world.run(0.3)
-    assert "[ ] Notes" in pocket.screen(), pocket.screen()
-    pocket.key("end")
-    pocket.key("enter")                              # done
-    world.run(4)
-    assert "all set, " + name in pocket.screen(), pocket.screen()
-    pocket.key("enter")
-    world.run(0.5)
+    for _ in range(8):
+        if home_has(pocket, title):
+            x, y = find(pocket, title, below=3)
+            pocket.click(x + 1, y - 1)       # the icon above the label
+            world.run(wait)
+            return
+        pocket.click(w, h - 3)               # right of the page dots: next page
+        world.run(0.3)
+    raise AssertionError("no %s on the home screen:\n%s" % (title, pocket.screen()))
+
+
+def dock(world, pocket, i, wait=1):
+    """Taps the i-th dock app (1 Chat, 2 Mail, 3 Browser, 4 Settings)."""
+    w, h = len(pocket.screen().splitlines()[0]), len(pocket.screen().splitlines())
+    gap = (w - 4 * 4) // 5
+    pocket.click(gap + (i - 1) * (4 + gap) + 2, h - 2)
+    world.run(wait)
 
 
 def test_pocket_os_wizard_apps_and_lock(world):
     pocket = world.computer(30, width=26, height=20)
     pocket.attach("back", "modem")
-    pocket_setup(world, pocket, pin="4321")
-    screen = pocket.screen()
+    pocket_setup(world, pocket, pin="4321", untick="Notes")
     # PIN set: the lock screen comes first
-    assert "enter your PIN" in screen, screen
+    assert "Tap to enter PIN" in pocket.screen(), pocket.screen()
     pocket.type("1111\n")
-    world.run(0.3)
-    assert "wrong PIN" in pocket.screen()
-    pocket.type("4321\n")
     world.run(0.5)
+    assert "Wrong PIN" in pocket.screen(), pocket.screen()
+    pocket.type("4321\n")
+    world.run(1)
     screen = pocket.screen()
-    assert "Arne" in screen and "Browser" in screen and "Calc" in screen and "Worm" in screen, screen
-    assert "Notes" not in screen, screen
+    assert "Contacts" in screen and "Calendar" in screen, screen
     settings = (pocket.root / ".settings").read_text()
-    assert "calc" in settings and "cyan" in settings and "4321" not in settings
+    assert "calc" in settings and "4321" not in settings and "notes" not in settings, settings
     assert (pocket.root / "apps" / "calc.lua").exists() and not (pocket.root / "apps" / "notes.lua").exists()
 
-    # tiles: Browser, Chat, People, Calc, Timer, Worm, ... -> Calc is the 4th
-    for _ in range(3):
-        pocket.key("right")
-    pocket.key("enter")
-    world.run(0.5)
-    assert "Calc" in pocket.screen()
+    open_app(world, pocket, "Calc")
     pocket.type("2+3*4\n")
     world.run(0.3)
     assert "14" in pocket.screen(), pocket.screen()
     pocket.type("/0\n")
     world.run(0.3)
     assert "can't divide by 0" in pocket.screen(), pocket.screen()
-    pocket.key("tab")
-    world.run(0.5)
-    assert "computers around" in pocket.screen()
+    tap(world, pocket, "Home", wait=0.5)
+    assert "Contacts" in pocket.screen() or "Store" in pocket.screen(), pocket.screen()
 
     # store: remove Worm, the updater deletes it
-    screen = pocket.screen()
-    lines = screen.splitlines()
-    y = next(i for i, line in enumerate(lines) if "Store" in line) + 1
-    x = lines[y - 1].index("Store") + 2
-    pocket.click(x, y)
-    world.run(0.5)
-    assert "[x] Worm" in pocket.screen(), pocket.screen()
-    pocket.type("worm")
-    pocket.key("enter")
-    world.run(4)
-    assert "[ ] Worm" in pocket.screen(), pocket.screen()
-    assert not (pocket.root / "apps" / "worm.lua").exists()
+    open_app(world, pocket, "Store")
+    tap(world, pocket, "Worm", wait=0.5)
+    tap(world, pocket, "Remove", wait=0.5)
+    tap(world, pocket, "Remove", wait=4, below=10)         # the alert's button
+    assert not (pocket.root / "apps" / "worm.lua").exists(), pocket.screen()
+    assert "Get" in pocket.screen(), pocket.screen()
     assert not any(line.startswith("ERROR") for line in pocket.logs), pocket.logs
 
     # after a reboot: no wizard, just the lock
     pocket.boot()
     world.run(5)
-    assert "enter your PIN" in pocket.screen() and "W A I S T E" not in pocket.screen()
+    assert "Tap to enter PIN" in pocket.screen() and "W A I S T E" not in pocket.screen()
+
+
+def test_old_pocket_os_wipes_itself(world):
+    pocket = world.computer(37, width=26, height=20)
+    pocket.attach("back", "modem")
+    # a pocket from the first pocket OS: set up, an accent, apps, chat keys
+    (pocket.root / ".settings").write_text(
+        '{["waiste.pocket.setup"]=true,["waiste.pocket.accent"]="lime",["waiste.apps"]="calc",'
+        '["waiste.user"]="Old",["waiste.pocket.pin"]="1:abc",}')
+    (pocket.root / "appdata").mkdir()
+    (pocket.root / "appdata" / "chat-keys").write_text("{}")
+    install(world, pocket, "POCKT")
+    world.run(3)
+    assert "W A I S T E" in pocket.screen(), pocket.screen()          # the wizard again
+    assert not (pocket.root / "appdata" / "chat-keys").exists()
+    settings = (pocket.root / ".settings").read_text()
+    assert "lime" not in settings and "Old" not in settings and "waiste.pocket.os" in settings, settings
+    # once set up it stays set up
+    tap(world, pocket, "Get started", wait=0.5)
+    pocket.type("New\n")
+    world.run(0.5)
+    pocket.boot()
+    world.run(5)
+    assert "W A I S T E" in pocket.screen()      # not finished: the wizard comes back, nothing wiped twice
+    assert "waiste.pocket.os" in (pocket.root / ".settings").read_text()
+
+
+def test_pocket_notifications_and_control_centre(world):
+    pocket = world.computer(38, width=26, height=20)
+    pocket.attach("back", "modem")
+    pocket_setup(world, pocket)
+    # an alarm in a minute: a banner, then it is in the notification centre
+    (pocket.root / "appdata" / "os").mkdir(parents=True, exist_ok=True)
+    now = pocket.lua.eval('require and nil') if False else None
+    run = pocket.lua.globals()
+    pocket.click(24, 1)                                   # control centre
+    world.run(1)
+    assert "Control Centre" in pocket.screen(), pocket.screen()
+    tap(world, pocket, "Silence", wait=0.5)
+    assert "DND" in pocket.screen().splitlines()[0], pocket.screen()
+    tap(world, pocket, "Silence", wait=0.5)
+    tap(world, pocket, "Home", wait=0.5)
+    open_app(world, pocket, "Calendar")
+    tap(world, pocket, "Alarms", wait=0.5)
+    tap(world, pocket, "Add", wait=0.5, below=1)
+    hhmm = pocket.screen().splitlines()[0].split()[0]          # the time in the status bar
+    h, m = map(int, hhmm.split(":"))
+    m += 1
+    if m == 60:
+        h, m = (h + 1) % 24, 0
+    pocket.type("\b" * 0)
+    for _ in range(5):
+        pocket.key("backspace")
+    pocket.type("%02d:%02d\n" % (h, m))
+    world.run(0.5)
+    tap(world, pocket, "Once", wait=0.5)
+    pocket.type("tea\n")
+    world.run(0.5)
+    assert "%02d:%02d" % (h, m) in pocket.screen() and "tea" in pocket.screen(), pocket.screen()
+    tap(world, pocket, "Calendar", wait=0.5, below=1)
+    tap(world, pocket, "Home", wait=0.5)
+    world.run(70, until=lambda: "tea" in pocket.screen())
+    assert "Alarm" in pocket.screen() and "tea" in pocket.screen(), pocket.screen()   # the banner
+    world.run(4)
+    pocket.click(2, 1)                                    # notification centre
+    world.run(1)
+    screen = pocket.screen()
+    assert "Notifications" in screen and "tea" in screen, screen
+    tap(world, pocket, "Clear", wait=0.5, below=1)
+    assert not any(line.startswith("ERROR") for line in pocket.logs), pocket.logs
 
 
 def test_pocket_worm_and_timer_run(world):
     pocket = world.computer(31, width=26, height=20)
     pocket.attach("back", "modem")
     pocket_setup(world, pocket)
-    for _ in range(5):          # Worm is the 6th tile (Browser Chat People Calc Timer Worm)
-        pocket.key("right")
-    pocket.key("enter")
-    world.run(1)
+    open_app(world, pocket, "Worm")
     assert "Worm" in pocket.screen(), pocket.screen()
-    world.run(10)               # runs into the wall
-    assert "game over" in pocket.screen(), pocket.screen()
-    pocket.key("tab")
-    world.run(0.5)
-    pocket.key("left")
-    pocket.key("enter")         # Timer
-    world.run(0.5)
+    if "Play" in pocket.screen():
+        tap(world, pocket, "Play", wait=0.3)
+    world.run(15)               # runs into the wall
+    assert "game over" in pocket.screen().lower(), pocket.screen()
+    tap(world, pocket, "Home", wait=0.5)
+    open_app(world, pocket, "Timer")
     pocket.key("space")
-    world.run(3.05)
+    world.run(3.3)
     assert "00:03" in pocket.screen(), pocket.screen()
-    pocket.key("tab")
-    world.run(0.5)
-    assert pocket.on and "computers around" in pocket.screen()
+    tap(world, pocket, "Home", wait=0.5)
+    assert pocket.on and not any(line.startswith("ERROR") for line in pocket.logs), pocket.logs
 
 
 # websites
@@ -1254,8 +1332,7 @@ def test_pocket_browser_shows_a_site(world):
     pocket = world.computer(32, width=26, height=20)
     pocket.attach("back", "modem")            # ender modem: on the internet
     pocket_setup(world, pocket)
-    pocket.key("enter")                       # Browser is the first tile
-    world.run(8)
+    dock(world, pocket, 3, wait=8)            # Browser in the dock
     assert "shop.waiste" in pocket.screen(), pocket.screen()   # home page lists the domains
     pocket.key("l")
     world.run(0.3)
@@ -1268,6 +1345,67 @@ def test_pocket_browser_shows_a_site(world):
     rows, pal = pocket.lua.globals()["__screenCells"](pocket.native)
     from render import render_monitor
     render_monitor([tuple(rows[i + 1][j + 1] for j in range(3)) for i in range(len(rows))], [pal[i + 1] for i in range(16)], out / "pocket-browser.png")
+
+
+def test_mail_between_pockets_through_a_domain(world):
+    net = internet(world)
+    mail = world.computer(13, width=51, height=19)
+    mail.attach("back", "modem", {"net": "b2"})
+    (mail.root / ".settings").write_text('{["waiste.mail.domain"]="shop.waiste",}')
+    install(world, mail, "MAILS")
+    net["dns"].key("enter")
+    world.run(0.5)
+    net["dns"].type("shop.waiste\n")
+    world.run(0.5)
+    net["dns"].type("100.2.0.1\n")
+    world.run(30)
+    assert "shop.waiste" in mail.screen(), mail.screen()
+
+    def make_mailbox(pocket, password):
+        dock(world, pocket, 2)                                         # Mail
+        tap(world, pocket, "Make a mailbox", wait=0.5)
+        pocket.type("shop.waiste\n")                                  # after the "name@" it suggests
+        world.run(0.5)
+        pocket.type(password + "\n")
+        world.run(6)
+        assert "Inbox" in pocket.screen(), pocket.screen()
+
+    bob = world.computer(42, width=26, height=20)
+    bob.attach("back", "modem")
+    bob.attach("left", "crypto")
+    pocket_setup(world, bob, name="Bob")
+    make_mailbox(bob, "hunter2")
+    tap(world, bob, "Home", wait=0.5, below=1)
+    alice = world.computer(43, width=26, height=20)
+    alice.attach("back", "modem")
+    alice.attach("left", "crypto")
+    pocket_setup(world, alice, name="Arne")
+    make_mailbox(alice, "s3cret")
+    tap(world, alice, "Write", wait=0.5, below=1)
+    tap(world, alice, "To", wait=0.5)
+    alice.type("bob@shop.waiste\n")
+    world.run(0.5)
+    tap(world, alice, "Subject", wait=0.5)
+    alice.type("Diamonds\n")
+    world.run(0.5)
+    tap(world, alice, "tap to write", wait=0.5)
+    alice.type("found 12 at y=-54\n")
+    world.run(0.5)
+    tap(world, alice, "Send", wait=8, below=1)
+    assert "Inbox" in alice.screen(), alice.screen()
+    # Bob's pocket checks every minute: a notification, then the mail
+    world.run(70)
+    notes = (bob.root / "appdata" / "os" / "notifications").read_text()
+    assert "Diamonds" in notes and "arne@shop.waiste" in notes, notes
+    dock(world, bob, 2, wait=6)
+    assert "arne@shop.waiste" in bob.screen() and "Diamonds" in bob.screen(), bob.screen()
+    tap(world, bob, "Diamonds", wait=6)
+    screen = bob.screen()
+    assert "found 12" in screen and "signed" in screen and "FORGED" not in screen, screen
+    # passwords never reach the server, only hashes
+    accounts = (mail.root / "mail" / "accounts").read_text()
+    assert "hunter2" not in accounts and "s3cret" not in accounts and "bob" in accounts
+    assert not any(line.startswith("ERROR") for line in alice.logs + bob.logs + mail.logs)
 
 
 def test_status_board_shows_the_network(world):
@@ -1306,24 +1444,19 @@ def test_infra_tablet_skips_modem_question_and_shows_photos(world):
     pocket_setup(world, tablet, modem_question=False)
     screen = tablet.screen()
     assert "Photos" in screen and "Infra Tablet" not in screen, screen
-    # 5 tiles in a row on a tablet: Browser Chat People Photos Calc on the first row
-    first_row = next(line for line in screen.splitlines() if "Browser" in line)
-    assert "Photos" in first_row and "Calc" in first_row, first_row
-    assert "ender" in screen                                          # status bar: built-in ender modem
-    for _ in range(3):
-        tablet.key("right")
-    tablet.key("enter")                                               # Photos
-    world.run(8)
+    # 6 apps in a row on a tablet
+    first_row = next(line for line in screen.splitlines() if "Contacts" in line)
+    assert "Maps" in first_row and "Remote" in first_row, first_row
+    assert "ender" in screen.splitlines()[0]                          # status bar: built-in ender modem
+    open_app(world, tablet, "Photos", wait=8)
     shot = tablet.peripheral("top")
     assert shot.graphics, tablet.screen()
     assert shot.count() > 20000, shot.count()                         # a picture in true colour
     first = shot.blits
-    tablet.key("right")                                               # next picture
-    world.run(8)
+    tap(world, tablet, "Next", wait=8)                                # next picture, by tapping
     assert shot.blits > first and shot.graphics
-    tablet.key("tab")
-    world.run(0.5)
-    assert not shot.graphics and "computers around" in tablet.screen()
+    tap(world, tablet, "Home", wait=0.5)
+    assert not shot.graphics and "Contacts" in tablet.screen()
     assert not any(line.startswith("ERROR") for line in tablet.logs), tablet.logs
 
 
@@ -1336,16 +1469,16 @@ def test_signed_chat_marks_a_faked_name(world):
     bob.attach("back", "modem")
     bob.attach("left", "crypto")
     pocket_setup(world, bob, name="Bob")
-    bob.key("right")
-    bob.key("enter")                                                  # Chat
-    world.run(0.5)
-    assert "signed" in bob.screen()
-    alice.key("right")
-    alice.key("enter")
-    world.run(0.5)
+    dock(world, bob, 1)                                                # Chat
+    tap(world, bob, "Public", wait=0.5)
+    assert "public, signed" in bob.screen(), bob.screen()
+    dock(world, alice, 1)
+    tap(world, alice, "Public", wait=0.5)
     alice.type("hello\n")
     world.run(1)
-    assert "Arne: hello" in bob.screen(), bob.screen()
+    screen = bob.screen()
+    assert "Arne" in screen and "hello" in screen, screen
+    assert "hello" in alice.screen()
     # someone else with their own crypto module claims to be Arne
     mallory = world.computer(36)
     mallory.attach("top", "modem")
@@ -1361,10 +1494,80 @@ def test_signed_chat_marks_a_faked_name(world):
         'rednet.broadcast({ from = "Arne", text = "unsigned one" }, "waiste_chat")\n')
     world.run(1)
     screen = bob.screen()
-    assert "!Arne: send diamonds" in screen, screen
-    assert "Arne: unsigned one" in screen and "!Arne: unsigned" not in screen, screen
+    assert "!Arne" in screen and "send diamonds" in screen, screen
+    assert "unsigned one" in screen, screen
     lines = screen.splitlines()
-    assert any(line.lstrip().endswith("Arne: hello") or "Arne: hello" in line for line in lines)
+    unsigned = next(i for i, line in enumerate(lines) if "unsigned one" in line)
+    assert "!Arne" not in lines[unsigned - 1], screen                 # unsigned: not marked as faked
+
+
+def test_direct_messages_are_encrypted_and_groups_work(world):
+    alice = world.computer(39, width=26, height=20)
+    alice.attach("back", "modem")
+    alice.attach("left", "crypto")
+    pocket_setup(world, alice, name="Arne")
+    bob = world.computer(40, width=26, height=20)
+    bob.attach("back", "modem")
+    bob.attach("left", "crypto")
+    pocket_setup(world, bob, name="Bob")
+    # Bob says hi in public, so Alice knows Bob's key; they add each other from Nearby later
+    dock(world, bob, 1)
+    tap(world, bob, "Public", wait=0.5)
+    bob.type("hi all\n")
+    world.run(1)
+    tap(world, bob, "Chats", wait=0.5, below=1)
+    tap(world, bob, "Home", wait=0.5, below=1)
+    # Alice adds Bob as a contact with his computer id and messages him
+    open_app(world, alice, "Contacts")
+    tap(world, alice, "Add", wait=0.5, below=1)
+    alice.type("Bob\n")
+    world.run(0.5)
+    tap(world, alice, "Computer", wait=0.5)
+    alice.type("40\n")
+    world.run(0.5)
+    tap(world, alice, "Message", wait=0.5)
+    assert "encrypted" in alice.screen(), alice.screen()
+    # someone listening on the air
+    eve = world.computer(41)
+    eve.attach("top", "modem")
+    shutil.copytree(world.github_root, eve.root, dirs_exist_ok=True)
+    (eve.root / "prog.lua").write_text(
+        'rednet.open("top")\n'
+        'while true do local _, m = rednet.receive("waiste_chat")\n'
+        'print("EVE text=" .. tostring(m.text) .. " box=" .. tostring(m.box ~= nil)) end\n')
+    eve.boot("prog.lua")
+    world.run(0.5)
+    alice.type("secret base at 100 64 200\n")
+    world.run(1)
+    # the banner on Bob's pocket, and the message in his chat list
+    world.run(3)
+    dock(world, bob, 1)
+    screen = bob.screen()
+    assert "Arne" in screen, screen
+    tap(world, bob, "Arne", wait=0.5)
+    assert "secret base" in bob.screen(), bob.screen()
+    # on the air it was encrypted: Bob's saved chat has it, nobody else got the text
+    chats = (bob.root / "appdata" / "os" / "chats").read_text()
+    assert "secret base" in chats
+    assert not any("secret" in line for line in eve.logs), eve.logs
+    # a group: both join "crew", Alice writes, Bob gets it
+    tap(world, bob, "Chats", wait=0.5, below=1)
+    tap(world, bob, "New", wait=0.5, below=1)
+    tap(world, bob, "Join a group", wait=0.5)
+    bob.type("crew\n")
+    world.run(1)
+    tap(world, alice, "Chats", wait=0.5, below=1)          # back to Bob's contact card
+    tap(world, alice, "Contacts", wait=0.5, below=1)
+    tap(world, alice, "Home", wait=0.5, below=1)
+    dock(world, alice, 1)
+    tap(world, alice, "New", wait=0.5, below=1)
+    tap(world, alice, "Join a group", wait=0.5)
+    alice.type("crew\n")
+    world.run(1)
+    alice.type("meet at spawn\n")
+    world.run(1)
+    assert "meet at spawn" in bob.screen(), bob.screen()
+    assert not any(line.startswith("ERROR") for line in alice.logs + bob.logs)
 
 
 def test_picture_frame_and_slideshow_on_fullres_screens(world, github):

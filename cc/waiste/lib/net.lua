@@ -7,6 +7,7 @@ local M = {
   DHCP = "waiste_dhcp",       -- central address server, hosts as "dhcp", routers relay it
   DNS = "waiste_dns",         -- central DNS server, hosts as "dns", routers relay it
   HTTP = "waiste_http",       -- web servers, host as their domain. routers forward and relay it
+  MAIL = "waiste_mail",       -- mail servers, host as their domain. routers forward and relay it
   CHAT = "waiste_chat",       -- pocket chat, broadcast
   ROUTER = "waiste_router",   -- a router hosts this on its LAN, so computers can find it
 }
