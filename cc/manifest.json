@@ -78,7 +78,7 @@
    "title": "Worm"
   }
  },
- "commit": "cbd1d209d3eed02c0c5d0adc66be88ab1d301362",
+ "commit": "fe43f5303a6e404d15982a0f5e6ba3f7c14adf01",
  "core": [
   "startup.lua",
   "waiste/boot.lua",
@@ -110,7 +110,7 @@
   "waiste/lib/appkit.lua": "31b9a118-5552",
   "waiste/lib/browser.lua": "28e95cb3-6644",
   "waiste/lib/clock.lua": "15d6ad67-800",
-  "waiste/lib/config.lua": "0a7c7548-6758",
+  "waiste/lib/config.lua": "1f5563d8-6629",
   "waiste/lib/domain.lua": "4c1d30d2-2299",
   "waiste/lib/hash.lua": "07414614-416",
   "waiste/lib/infra.lua": "1cfbde7e-3657",
@@ -118,7 +118,7 @@
   "waiste/lib/net.lua": "6669a6c3-3063",
   "waiste/lib/page.lua": "26fbe788-7800",
   "waiste/lib/picker.lua": "6d48b596-7277",
-  "waiste/lib/pixel.lua": "448b77a3-6254",
+  "waiste/lib/pixel.lua": "1b866e32-6435",
   "waiste/lib/pui.lua": "145811b1-33543",
   "waiste/lib/rpc.lua": "19a6148e-3645",
   "waiste/lib/ui.lua": "4b8bcd80-12679",
@@ -144,7 +144,7 @@
   "waiste/roles/dhcp.lua": "4c8809e6-8824",
   "waiste/roles/display.lua": "7352c978-8797",
   "waiste/roles/dns.lua": "22597fb6-8008",
-  "waiste/roles/fuel.lua": "3cfdd367-16254",
+  "waiste/roles/fuel.lua": "201f4881-16229",
   "waiste/roles/image.lua": "1cc79c77-10214",
   "waiste/roles/mails.lua": "6c3474d1-6810",
   "waiste/roles/noise.lua": "5756172d-5486",
@@ -336,5 +336,5 @@
    "title": "Wireless router"
   }
  },
- "version": "14bd8cac"
+ "version": "1cf18045"
 }
