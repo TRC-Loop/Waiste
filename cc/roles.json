@@ -53,6 +53,16 @@
       ],
       "monitor": "waiste.display.monitor"
     },
+    "FUELS": {
+      "name": "fuel",
+      "title": "Fuel prices",
+      "main": "waiste/roles/fuel.lua",
+      "files": [
+        "waiste/lib/pixel.lua",
+        "waiste/lib/monitor.lua"
+      ],
+      "monitor": "waiste.fuel.monitor"
+    },
     "STATS": {
       "name": "status",
       "title": "Status board",

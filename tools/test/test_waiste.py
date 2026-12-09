@@ -662,7 +662,7 @@ def test_setup_list_scrolls_on_pocket(world):
     world.run(3)
     screen = pocket.screen()
     assert "BEEPS" in screen and "STATS" not in screen, screen
-    for _ in range(12):
+    for _ in range(20):
         pocket.key("down")
     world.run(0.5)
     assert "STATS" in pocket.screen() or "SIREN" in pocket.screen()
@@ -1594,6 +1594,47 @@ def test_picture_frame_and_slideshow_on_fullres_screens(world, github):
     assert disp.on and not any(line.startswith("ERROR") for line in disp.logs), disp.logs
     colours = set(v for v in screen.px.values())
     assert 0xEDEFF2 in colours and 0x8BC34A in colours, colours      # theme colours, not CC's 16
+
+
+def test_fuel_signs_show_the_same_prices_everywhere(world):
+    out = Path(__file__).resolve().parent / "out"
+    out.mkdir(exist_ok=True)
+    # a 4x6 sign in high quality (text scale 0.5) with a modem, one in normal quality without
+    high = world.computer(44)
+    high.attach("top", "modem")
+    high.attach("monitor_0", "monitor", (79, 81))
+    install(world, high, "FUELS")
+    normal = world.computer(45)
+    normal.attach("monitor_0", "monitor", (39, 40))
+    (normal.root / ".settings").write_text('{["waiste.fuel.quality"]="normal",}')
+    install(world, normal, "FUELS")
+    tablet = world.computer(46)
+    tablet.attach("fullres_screen_0", "fullres_screen", {"w": 128, "h": 192})
+    install(world, tablet, "FUELS")
+    world.run(5)
+
+    def prices(comp):
+        lines = comp.screen().splitlines()
+        return [line.split()[1] for line in lines if line.startswith(("DIESEL", "GASOLINE", "CRUDE"))]
+
+    first = prices(high)
+    assert len(first) == 3 and first == prices(normal) == prices(tablet), (high.screen(), normal.screen())
+    assert first[0].endswith("9") and first[1].endswith("9"), first      # x.xx9 like at a gas station
+    for comp in (high, normal, tablet):
+        assert comp.on and not any(line.startswith("ERROR") for line in comp.logs), comp.logs
+    render_png(high, out / "fuel-high.png")
+    render_png(normal, out / "fuel-normal.png")
+    text = "\n".join(row[0] for row in high.monitor_cells()[0])
+    assert text.strip(), "nothing on the sign"
+    assert tablet.peripheral("fullres_screen_0").count() > 5000
+    # a minecraft hour later (50 seconds): new prices, still the same on every sign
+    changed = False
+    for _ in range(4):
+        world.run(50)
+        now = prices(high)
+        assert now == prices(normal) == prices(tablet), (now, prices(normal))
+        changed = changed or now != first
+    assert changed, first
 
 
 def test_status_lights_and_chunk_loader(world):

@@ -29,6 +29,7 @@ After the reboot it asks for the code. The DB app codes also ask for your name, 
 | `POCKT` | pocket OS: home screen with widgets, chat, mail, contacts, calendar + alarms, maps, files, browser, store with games and tools, PIN lock. All by tapping | advanced pocket computer + ender modem (or wireless) |
 | `MAILS` | mail server for a domain: mailboxes like `you@shop.waiste` for the pocket OS | computer + wired modem (in a base) |
 | `NOISE` | random noise on LED panels / full-res screens: colour, grey or black+white, buttons on its screen change it live | computer + CC: Infrastructure LED panels or full-res screens |
+| `FUELS` | gas station price sign: diesel, gasoline and crude oil, a new price every Minecraft hour, the same on every sign in the world | advanced computer + advanced monitor (4x6 looks best) or a full-res screen |
 | `SIREN` | air raid siren | computer + speaker |
 | `BEEPS` | beep on start and on redstone pulses | computer + speaker |
 
@@ -115,6 +116,17 @@ The picture shows on the monitor. The computer's screen only shows it as a previ
 
 Quality: a monitor has 16 colours and each 2x3 pixel block holds 2 of them. The highest resolution is 328x243 pixels (8x6 monitor, text scale 0.5), and smaller monitors have fewer pixels: a 5x3 is about 200x114. Pictures with up to 16 colours (logos, pixel art) keep their exact colours without dithering. Photos get their own palette with dithering and come out grainy. Small text in a picture can't be read below a few pixels per letter. To delete a picture, delete it from `images/`.
 
+## Fuel prices (`FUELS`)
+
+A gas station sign with LED prices for **diesel**, **gasoline** (per litre) and **crude oil** (per barrel), with date and time and "(C) Waiste Industries" in the footer. Made for a 4x6 monitor (4 wide, 6 high); other sizes work too, and wide signs put the prices side by side.
+
+- **Same prices everywhere:** prices come only from the Minecraft day and hour, through a fixed formula with no randomness from the computer. Every sign in the world shows the same numbers, with or without a modem or network. They change every Minecraft hour (50 real seconds), and the LEDs flicker when they change. Signs can be up to a second apart right at the change.
+- **Quality:** `set waiste.fuel.quality high` (default, text scale 0.5, sharp) or `normal` (text scale 1, bigger pixels, plain-text footer).
+- `set waiste.fuel.currency EUR` changes the currency (`$` by default; letters, digits and `$` work, a `€` sign does not exist on CC).
+- `set waiste.fuel.monitor <name>` picks the monitor when there are several.
+
+The date and time in the footer are real-world time, like the clock on `DSPLY`.
+
 ## Network: LAN, router, internet
 
 Ender modems are public: everyone on the server can read and fake everything sent over them. Keep your computers on **wired modems only** (the LAN), and give one computer the ender modem: the router (`ROUTR`). It never lets in waiste's control traffic (`reboot all` and so on), lets in the services your LAN computers host (like WaisteDB, or only the ones in `waiste.router.expose`), and shows every packet live. The ender modem must sit directly on the computer, not on a cable or a wired modem block. The ender modem can also sit on a separate wireless router (`WLESS`) on the same cable.
@@ -171,6 +183,7 @@ Everything above runs on plain CC: Tweaked. With the [CC: Infrastructure](https:
 | `POCKT` | **Infra Pocket / Infra Tablet**: no modem question (ender modem built in), 6 apps per row on the tablet, **Photos** in full colour on the pixel screen. A **crypto module** upgrade on a CC pocket computer signs chat messages, mail and shared locations, and encrypts direct messages (see below) |
 | `IMAGE` | **full-res screens and LED panels** next to monitors in the monitor list; pictures there are drawn in true colour |
 | `DSPLY` | full-res screens and LED panels: the same slides in the theme's real colours |
+| `FUELS` | full-res screens: the price sign in its real colours |
 | `STATS` | **smart lights and LED strips** on its cable show the state: green fine, orange warning, red crash. `set waiste.status.lights <group>` drives only one light group, `off` none. Computers without power (PoE) show in red |
 | `SIREN`, `BEEPS` | an **advanced speaker** if there is one (it has no note block sounds, so `BEEPS` plays its tone) |
 | `ROUTR` | logs when a **fibre** line on its cable goes up or down |

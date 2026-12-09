@@ -131,6 +131,20 @@ function os.epoch() return py.epoch() end
 -- dates follow the virtual clock too (CC's os.date uses the real time of the server)
 local realDate = os.date
 function os.date(format, time) return realDate(format, time or math.floor(py.epoch() / 1000)) end
+-- minecraft time: a day is 20 minutes, the world starts at 06:00 of day 0 (tests can set
+-- __worldTicks to start elsewhere)
+__worldTicks = 0
+local realTime = os.time
+local function dayTime() return __worldTicks + math.floor(py.clock() * 20) end
+function os.time(arg)
+  if type(arg) == "table" then return realTime(arg) end
+  if arg == "utc" or arg == "local" then return math.floor(py.epoch() / 1000) end
+  return ((dayTime() + 6000) % 24000) / 1000
+end
+function os.day(arg)
+  if arg == "utc" or arg == "local" then return math.floor(py.epoch() / 86400000) end
+  return math.floor(dayTime() / 24000)
+end
 function os.getComputerID() return py.id end
 function os.getComputerLabel() return py.get_label() end
 function os.setComputerLabel(label) py.set_label(label) end
