@@ -108,7 +108,7 @@ Remote commands go over `waiste_ctl` without a password, like the DB. Anyone on 
 ## Picture frame
 
 1. Upload a picture (png, jpg, gif, webp, bmp) to the `images/` folder on GitHub (Add file → Upload files).
-2. CI converts it within about a minute. The result is `cc/images/<name>.wimg`, sized for an 8x6 monitor at text scale 0.5 (328x243 pixels) and scaled down on smaller monitors.
+2. CI converts it within about a minute. The result is `cc/images/<name>.wimg`, scaled to the monitor it is shown on. A picture with up to 16 colours that is at most 656x486 keeps its exact size: make it at the monitor's pixel size and it is drawn pixel for pixel (a 13x7 monitor at text scale 0.5 is 542x285, see `images/waiste-zug.png`).
 3. The computer's screen lists the pictures. Click one, then **Show on monitor** or **Preview on this computer**. Use **(reload list)** after uploading. The choice is saved and comes back after a reboot.
 4. Pictures are always downloaded fresh and never stored on the computer. When a picture changes on GitHub, the monitor updates within 5 minutes.
 

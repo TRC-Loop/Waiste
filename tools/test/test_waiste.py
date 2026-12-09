@@ -655,6 +655,46 @@ def test_picture_frame(world, github):
     assert not list(frame.root.rglob("*.wimg"))             # nothing stored, always downloaded
 
 
+def test_picture_made_for_a_monitor_is_drawn_pixel_for_pixel(world, github):
+    """A 542x285 picture with few colours on a 13x7 monitor (text scale 0.5) is not resampled."""
+    import images
+    from PIL import Image
+    src = github.parent / "pictures"
+    src.mkdir(exist_ok=True)
+    pic = Image.open(REPO / "images" / "waiste-zug.png").convert("RGB")
+    pic.save(src / "waiste-zug.png")
+    images.build(src, github / "images")
+    frame = world.computer(8, width=26, height=20)
+    frame.attach("top", "modem")
+    frame.attach("monitor_0", "monitor", (271, 95))
+    install(world, frame, "IMAGE")
+    world.run(2)
+    frame.key("enter")
+    world.run(0.5)
+    frame.key("enter")
+    world.run(8)
+    cells, palette = frame.monitor_cells()
+    assert not any(line.startswith("ERROR") for line in frame.logs), frame.logs
+    # decode the teletext cells back to pixels and compare with the picture
+    rgb = lambda i: ((palette[i] >> 16) & 255, (palette[i] >> 8) & 255, palette[i] & 255)
+    hexes = "0123456789abcdef"
+    src_px = pic.load()
+    wrong = 0
+    for cy, (text, fg, bg) in enumerate(cells):
+        for cx, ch in enumerate(text):
+            code = ord(ch)
+            bits = code - 128 if 128 <= code < 160 else 0
+            for k in range(6):
+                on = k < 5 and bool(bits & (1 << k))     # the 6th pixel is always the background
+                colour = rgb(hexes.index(fg[cx])) if on else rgb(hexes.index(bg[cx]))
+                x, y = cx * 2 + k % 2, cy * 3 + k // 2
+                if src_px[x, y] != colour:
+                    wrong += 1
+    total = 271 * 95 * 6
+    assert wrong < total * 0.01, (wrong, total)
+    render_png(frame, Path(__file__).resolve().parent / "out" / "waiste-zug-13x7.png")
+
+
 def test_setup_list_scrolls_on_pocket(world):
     pocket = world.computer(9, width=26, height=8)
     (pocket.root / "install.lua").write_bytes((world.github_root / "install.lua").read_bytes())

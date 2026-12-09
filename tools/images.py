@@ -60,8 +60,10 @@ def flatten(path: Path) -> Image.Image:
 
 
 def exact_master(img: Image.Image, colours):
-    """Coverage scaling for pictures with few colours: no new in-between colours, thin lines stay."""
-    size = fit(*img.size)
+    """Coverage scaling for pictures with few colours: no new in-between colours, thin lines stay.
+    One that already fits keeps its size, so a picture made for a monitor's exact pixel size
+    (542x285 on a 13x7 at text scale 0.5) is drawn there pixel for pixel."""
+    size = img.size if img.width <= MAX_W and img.height <= MAX_H else fit(*img.size)
     rgb = np.asarray(img).reshape(-1, 3)
     keys = (rgb[:, 0].astype(np.int64) << 16) | (rgb[:, 1].astype(np.int64) << 8) | rgb[:, 2]
     keys = keys.reshape(img.height, img.width)
