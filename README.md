@@ -118,11 +118,10 @@ Quality: a monitor has 16 colours and each 2x3 pixel block holds 2 of them. The 
 
 ## Fuel prices (`FUELS`)
 
-A gas station sign with LED prices for **diesel**, **gasoline** (per litre) and **crude oil** (per barrel), with date and time and "(C) Waiste Industries" in the footer. Made for a 4x6 monitor (4 wide, 6 high); other sizes work too, and wide signs put the prices side by side.
+A gas station sign with LED prices in euro for **diesel**, **gasoline** (per litre) and **crude oil** (per barrel), with date and time and "(C) Waiste Industries" in the footer. Made for a 4x6 monitor (4 wide, 6 high); other sizes work too, and wide signs put the prices side by side.
 
 - **Same prices everywhere:** prices come only from the Minecraft day and hour, through a fixed formula with no randomness from the computer. Every sign in the world shows the same numbers, with or without a modem or network. They change every Minecraft hour (50 real seconds), and the LEDs flicker when they change. Signs can be up to a second apart right at the change.
 - **Quality:** `set waiste.fuel.quality high` (default, text scale 0.5, sharp) or `normal` (text scale 1, bigger pixels, plain-text footer).
-- `set waiste.fuel.currency EUR` changes the currency (`$` by default; letters, digits and `$` work, a `€` sign does not exist on CC).
 - `set waiste.fuel.monitor <name>` picks the monitor when there are several.
 
 The date and time in the footer are real-world time, like the clock on `DSPLY`.

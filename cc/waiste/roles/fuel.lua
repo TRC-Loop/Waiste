@@ -7,7 +7,7 @@
 -- for up to a second right when the hour turns.
 --
 -- settings: waiste.fuel.quality = high (text scale 0.5, the default) or normal (scale 1),
--- waiste.fuel.currency (default $), waiste.fuel.monitor
+-- waiste.fuel.monitor. prices are always in euro
 local config = require("config")
 local clock = require("clock")
 local infra = require("infra")
@@ -33,6 +33,7 @@ local FUELS = {
 }
 
 local H = pixel.FONT_HEIGHT
+local EURO = "\164"      -- the pixel font's euro sign
 
 -- prices
 
@@ -178,7 +179,7 @@ local function snapX(v) if fullres then return v end return math.floor(v / 2 + 0
 
 local function drawPanel(c, x, y, w, h, i, price, before, lit)
   local fuel = FUELS[i]
-  local currency = config.get("waiste.fuel.currency") or "$"
+  local currency = EURO
   pixel.rect(c, x, y, w, h, ink.panel)
   local pad = math.max(1, math.floor(math.min(w, h) / 16))
   -- label strip: name left, unit right
@@ -407,7 +408,7 @@ local function screenLoop()
     print("")
     for i, fuel in ipairs(FUELS) do
       local main, sup = priceText(i, priceOf(i, hour))
-      print(("%-10s %s%s %s%s"):format(fuel.name, main, sup or "", config.get("waiste.fuel.currency") or "$", fuel.unit))
+      print(("%-10s %s%s %s%s"):format(fuel.name, main, sup or "", "EUR", fuel.unit))
     end
     print("")
     term.setTextColour(colours.lightGrey)

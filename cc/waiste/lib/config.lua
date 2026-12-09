@@ -23,7 +23,6 @@ M.DEFS = {
   ["waiste.display.monitor"] = { type = "string", description = "monitor name for the slideshow, e.g. monitor_0, unset uses the first one" },
   ["waiste.fuel.monitor"] = { type = "string", description = "monitor name for the fuel price sign" },
   ["waiste.fuel.quality"] = { type = "string", default = "high", description = "fuel price sign: high (text scale 0.5) or normal (scale 1)" },
-  ["waiste.fuel.currency"] = { type = "string", default = "$", description = "currency on the fuel price sign, e.g. $ or EUR" },
   ["waiste.status.monitor"] = { type = "string", description = "monitor name for the status board, e.g. monitor_1, unset uses the first one" },
   ["waiste.status.scale"] = { type = "number", default = 0.5, description = "monitor text scale of the status board" },
   ["waiste.image.monitor"] = { type = "string", description = "monitor name for the picture frame" },
